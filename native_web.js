@@ -32,6 +32,32 @@ window.Native = (() => {
     }
   }
 
+  // ---------------------------------------------------------- 막혔을 때 원인을 화면에 표시
+  const VER = 2;
+  let nReply = 0, nStat = 0, sentOk = 0, sendErr = '';
+  function banner(s) {
+    let b = document.getElementById('webNote');
+    if (!b) { b = document.createElement('div'); b.id = 'webNote'; b.className = 'err'; b.style.margin = '10px 12px 0'; const m = document.querySelector('main'); m.parentNode.insertBefore(b, m); }
+    b.textContent = s; b.classList.toggle('hide', !s);
+  }
+  const diag = () => ` [웹${VER} · 보냄 ${sentOk} · 응답 ${nReply} · 상태 ${nStat}${sendErr ? ' · ' + sendErr : ''}]`;
+  async function watchAuth(g) {                            // 다이얼 답이 없으면 번호를 다시 보내고, 그래도 없으면 알린다
+    for (let i = 0; i < 4; i++) {
+      await sleep(2000);
+      if (g !== gen || !ch) return;
+      if (st.auth) { await sleep(3000); if (g === gen && ch && !st.stat) banner('인증은 됐지만 상태 값이 오지 않습니다.' + diag()); return; }
+      if (i < 3) send('auth ' + document.getElementById('pin').value.trim());
+    }
+    if (g === gen && ch && !st.auth) banner('다이얼이 답하지 않습니다. 휴대폰 앱의 연결을 끊고 이 페이지를 새로고침한 뒤 다시 연결해 주세요.' + diag());
+  }
+  function onStatBytes(v) {
+    nStat++;
+    const s = dec.decode(v);
+    try { JSON.parse(s); } catch (e) { banner(`이 브라우저에서는 상태 값이 잘려서 옵니다 (${v.byteLength}바이트).` + diag()); return; }
+    banner('');
+    call('onStat', s);
+  }
+
   // ---------------------------------------------------------- 연결
   const limit = (p, ms, why) => Promise.race([p, sleep(ms).then(() => { throw new Error(why); })]);
   async function open(g) {
@@ -39,8 +65,8 @@ window.Native = (() => {
     if (g !== gen) throw new Error('취소');
     const v = await s.getPrimaryService(SVC), c = {};
     for (const [k, id] of [['cmd', CMD], ['fw', FW], ['reply', REPLY], ['stat', STAT]]) c[k] = await v.getCharacteristic(id);
-    c.reply.oncharacteristicvaluechanged = e => { if (g === gen) line(dec.decode(e.target.value)); };
-    c.stat.oncharacteristicvaluechanged = e => { if (g === gen) call('onStat', dec.decode(e.target.value)); };
+    c.reply.oncharacteristicvaluechanged = e => { if (g === gen) { nReply++; line(dec.decode(e.target.value)); } };
+    c.stat.oncharacteristicvaluechanged = e => { if (g === gen) onStatBytes(e.target.value); };
     await c.reply.startNotifications();
     await c.stat.startNotifications();
     if (g !== gen) throw new Error('취소');
@@ -51,7 +77,8 @@ window.Native = (() => {
     chain = Promise.resolve();
     try {
       const c = await limit(open(g), 15000, '연결 시간 초과');
-      ch = c; keepOn(); call('onConn', 2, '연결됨');
+      nReply = nStat = sentOk = 0; sendErr = '';
+      ch = c; keepOn(); call('onConn', 2, '연결됨'); watchAuth(g);
       return true;
     } catch (e) {
       if (g === gen) { gen++; try { dev.gatt.disconnect(); } catch (x) {} }
@@ -82,7 +109,7 @@ window.Native = (() => {
     if (want && ch && !dev.gatt.connected) lost();
   }
   function close() {
-    want = false; gen++; ch = null; fw = null;
+    want = false; gen++; ch = null; fw = null; banner('');
     if (dev) try { dev.gatt.disconnect(); } catch (e) {}
     if (lock) { lock.release().catch(() => {}); lock = null; }
   }
@@ -94,12 +121,13 @@ window.Native = (() => {
   document.addEventListener('visibilitychange', keepOn);
 
   // ---------------------------------------------------------- 보내기 (한 번에 하나씩)
+  const write = (c, f, data) => c[f] ? c[f](data) : c.writeValue(data);   // 오래된 브라우저에는 writeValue만 있다
   function put(k, data) {
     const g = gen;
     chain = chain.then(async () => {
       for (let i = 0; i < 5 && g === gen && ch; i++) {
-        try { await (k === 'fw' ? ch.fw.writeValueWithoutResponse(data) : ch.cmd.writeValueWithResponse(data)); return; }
-        catch (e) { if (i === 4) call('onLog', '보내기 실패: ' + e.message); await sleep(40); }
+        try { await write(k === 'fw' ? ch.fw : ch.cmd, k === 'fw' ? 'writeValueWithoutResponse' : 'writeValueWithResponse', data); sentOk++; sendErr = ''; return; }
+        catch (e) { sendErr = e.message; if (i === 4) call('onLog', '보내기 실패: ' + e.message); await sleep(40); }
       }
     });
     return chain;
