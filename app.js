@@ -260,7 +260,7 @@ $('setBody').addEventListener('input', e => { if (e.target.dataset.rk) setVal(e.
 
 // ------------------------------------------------------------ 데이터 / 기기 화면
 function renderData() {
-  const d = st.data, ok = d && d.ok, v = (x, n, u) => ok ? `${(+x).toFixed(n)} ${u}` : '-';
+  const d = st.data, ok = d && d.ok, v = (x, n, u) => ok && isFinite(x) ? `${(+x).toFixed(n)} ${u}` : '-';
   $('dataTitle').textContent = ok ? '모터 데이터' : '데이터 없음 (체크 전)';
   if (d) $('dataNote').textContent = d.rm ? '저항은 길들이기 중 여러 전압에서 측정한 값입니다 (H-Bridge·배선 저항 포함).' : '저항은 길들이기 STEP 하나가 끝나면 측정됩니다. 그 전에는 기본값 0.27 Ω으로 계산합니다.';
   const rows = [['파노', ok ? d.pano : '-', 1], ['주파수', v(d && d.hz, 1, 'Hz')], ['회전수', v(d && d.rpm, 0, 'rpm'), 1], ['전압', v(d && d.v, 2, 'V')],

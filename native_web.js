@@ -33,11 +33,11 @@ window.Native = (() => {
   }
 
   // ---------------------------------------------------------- 막혔을 때 원인을 화면에 표시
-  const VER = 2;
+  const VER = 3;
   let nReply = 0, nStat = 0, sentOk = 0, sendErr = '';
   function banner(s) {
     let b = document.getElementById('webNote');
-    if (!b) { b = document.createElement('div'); b.id = 'webNote'; b.className = 'err'; b.style.margin = '10px 12px 0'; const m = document.querySelector('main'); m.parentNode.insertBefore(b, m); }
+    if (!b) { b = document.createElement('div'); b.id = 'webNote'; b.className = 'err'; b.style.cssText = 'margin:10px 12px 0;position:relative;z-index:10'; const m = document.querySelector('main'); m.parentNode.insertBefore(b, m); }
     b.textContent = s; b.classList.toggle('hide', !s);
   }
   const diag = () => ` [웹${VER} · 보냄 ${sentOk} · 응답 ${nReply} · 상태 ${nStat}${sendErr ? ' · ' + sendErr : ''}]`;
@@ -50,9 +50,14 @@ window.Native = (() => {
     }
     if (g === gen && ch && !st.auth) banner('다이얼이 답하지 않습니다. 휴대폰 앱의 연결을 끊고 이 페이지를 새로고침한 뒤 다시 연결해 주세요.' + diag());
   }
+  // 아이폰은 한 번에 182바이트까지만 받아 뒤가 잘릴 수 있다: 온전한 항목까지만 살린다
+  function whole(s) {
+    const i = s.indexOf('{'), k = s.lastIndexOf(',');
+    return i < 0 || s.endsWith('}') || k < 100 ? s : s.slice(0, k) + '}';
+  }
   function onStatBytes(v) {
     nStat++;
-    const s = dec.decode(v);
+    const s = whole(dec.decode(v));
     try { JSON.parse(s); } catch (e) { banner(`이 브라우저에서는 상태 값이 잘려서 옵니다 (${v.byteLength}바이트).` + diag()); return; }
     banner('');
     call('onStat', s);
@@ -60,18 +65,24 @@ window.Native = (() => {
 
   // ---------------------------------------------------------- 연결
   const limit = (p, ms, why) => Promise.race([p, sleep(ms).then(() => { throw new Error(why); })]);
+  const on = (o, type, f) => { if (o.addEventListener) o.addEventListener(type, f); else o['on' + type] = f; };   // Bluefy 등은 on… 속성을 안 부를 수 있다
+  let step = '', busy = false;
   async function open(g) {
+    step = '연결';
     const s = await dev.gatt.connect();
     if (g !== gen) throw new Error('취소');
+    step = '서비스';
     const v = await s.getPrimaryService(SVC), c = {};
-    for (const [k, id] of [['cmd', CMD], ['fw', FW], ['reply', REPLY], ['stat', STAT]]) c[k] = await v.getCharacteristic(id);
-    c.reply.oncharacteristicvaluechanged = e => { if (g === gen) { nReply++; line(dec.decode(e.target.value)); } };
-    c.stat.oncharacteristicvaluechanged = e => { if (g === gen) onStatBytes(e.target.value); };
-    await c.reply.startNotifications();
-    await c.stat.startNotifications();
+    for (const [k, id] of [['cmd', CMD], ['fw', FW], ['reply', REPLY], ['stat', STAT]]) { step = '항목 ' + k; c[k] = await v.getCharacteristic(id); }
+    on(c.reply, 'characteristicvaluechanged', e => { if (g === gen) { nReply++; line(whole(dec.decode(e.target.value))); } });
+    on(c.stat, 'characteristicvaluechanged', e => { if (g === gen) onStatBytes(e.target.value); });
+    step = '응답 알림'; await c.reply.startNotifications();
+    step = '상태 알림'; await c.stat.startNotifications();
     if (g !== gen) throw new Error('취소');
     return c;
   }
+  let failMsg = '';
+  const heard = new WeakSet();
   async function tryOpen() {
     const g = ++gen;
     chain = Promise.resolve();
@@ -82,18 +93,25 @@ window.Native = (() => {
       return true;
     } catch (e) {
       if (g === gen) { gen++; try { dev.gatt.disconnect(); } catch (x) {} }
-      call('onLog', '연결 실패: ' + e.message);
+      failMsg = `${step}: ${e && e.message || e}`;
+      call('onLog', '연결 실패: ' + failMsg);
       return false;
     }
   }
   async function connect(id) {
     if (!found[id]) { note('"다시 찾기"를 눌러 기기를 골라 주세요'); return; }
+    if (busy && dev === found[id]) return;                 // 이미 이 기기에 연결하는 중
+    const was = dev && dev.gatt.connected;
     close();
-    dev = found[id]; want = true;
-    const w = dev;
-    dev.ongattserverdisconnected = () => { if (w === dev) lost(); };
+    const w = dev = found[id];
+    want = busy = true;
+    if (!heard.has(w)) { heard.add(w); on(w, 'gattserverdisconnected', () => { if (w === dev) lost(); }); }
     call('onConn', 1, '연결 중');
-    if (!await tryOpen() && want && w === dev) { want = false; call('onConn', 0, '연결하지 못했습니다'); }
+    if (was) await sleep(800);                             // 방금 끊은 연결이 정리될 시간
+    let ok = false, mine = () => want && w === dev;
+    for (let i = 0; i < 3 && mine() && !ok; i++) { if (i) await sleep(1200); if (mine()) ok = await tryOpen(); }
+    if (w === dev) busy = false;
+    if (!ok && mine()) { want = false; call('onConn', 0, '연결하지 못했습니다'); banner(`연결하지 못했습니다. 다이얼이 켜져 있는지, 다른 휴대폰이나 앱이 연결 중이 아닌지 확인해 주세요. [웹${VER} · ${failMsg}]`); }
   }
   let retrying = false;
   async function lost() {                                  // 끊기면 직접 끊을 때까지 계속 다시 연결
@@ -109,7 +127,7 @@ window.Native = (() => {
     if (want && ch && !dev.gatt.connected) lost();
   }
   function close() {
-    want = false; gen++; ch = null; fw = null; banner('');
+    want = busy = false; gen++; ch = null; fw = null; banner('');
     if (dev) try { dev.gatt.disconnect(); } catch (e) {}
     if (lock) { lock.release().catch(() => {}); lock = null; }
   }
@@ -198,5 +216,6 @@ window.Native = (() => {
     call('onFw', 0, '웹 버전에는 펌웨어가 없습니다. 파일을 선택해 주세요');
   }
   if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
+  setTimeout(() => call('onLog', '웹 버전 ' + VER), 0);
   return { scan, stopScan() {}, connect, disconnect, send, fwInfo: () => JSON.stringify(window.FW_INFO || {}), sendFw };
 })();
