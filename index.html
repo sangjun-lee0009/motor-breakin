@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>모터 길들이기</title>
+<link rel="stylesheet" href="style.css">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#b81d2f">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon192.png">
+<link rel="apple-touch-icon" href="icon192.png">
+</head>
+<body>
+<header>
+  <div class="brand">모터 길들이기</div>
+  <button id="connBtn" class="pill off">연결</button>
+</header>
+
+<main>
+  <!-- 진행 -->
+  <section id="tab-run" class="tab on">
+    <div id="errBox" class="err hide"><b id="errA"></b><span id="errB"></span></div>
+    <div class="ringWrap">
+      <svg viewBox="0 0 200 200" class="ring">
+        <circle cx="100" cy="100" r="88" class="trk"/>
+        <circle cx="100" cy="100" r="88" id="ringBar" class="bar" transform="rotate(-90 100 100)"/>
+      </svg>
+      <div class="ringIn">
+        <div id="rRound" class="dim">대기</div>
+        <div id="rPhase" class="phase">-</div>
+        <div id="rBig" class="big">--:--</div>
+        <div id="rSub" class="dim"></div>
+      </div>
+    </div>
+    <div class="btns">
+      <button id="bStart" class="primary">길들이기 시작</button>
+      <button id="bCheck">체크만</button>
+      <button id="bPause">일시정지</button>
+      <button id="bStop" class="warn">정지</button>
+    </div>
+    <div class="grid2">
+      <div class="card"><label>출력</label><b id="kOut">-</b></div>
+      <div class="card"><label>입력 전원</label><b id="kVin">-</b></div>
+      <div class="card"><label>파노 (실시간)</label><b id="kPano">-</b></div>
+      <div class="card"><label>VCON</label><b id="kVcon">-</b></div>
+      <div class="card"><label>마지막 체크</label><b id="kLast">-</b></div>
+      <div class="card"><label>목표 파노</label><b id="kTarget">-</b></div>
+      <div class="card"><label>길들인 양 (누적)</label><b id="kAcc">-</b></div>
+      <div class="card"><label>운전 시간 (누적)</label><b id="kAt">-</b></div>
+    </div>
+    <div class="card">
+      <div class="cardHead"><label>STEP별 파노</label><span id="logInfo" class="dim"></span></div>
+      <svg id="logChart" viewBox="0 0 320 130" class="chart"></svg>
+    </div>
+  </section>
+
+  <!-- 설정 -->
+  <section id="tab-set" class="tab">
+    <div id="setOff" class="note">기기에 연결하면 설정을 불러옵니다.</div>
+    <div id="setBody"></div>
+  </section>
+
+  <!-- 그래프 -->
+  <section id="tab-graph" class="tab">
+    <div class="card"><div class="cardHead"><label>길들이기 현황</label><b id="gRec" class="gv"></b></div><b id="gState">-</b><div id="gAcc" class="dim"></div></div>
+    <div class="row"><span class="sec" style="margin:0">운전 기록 (숫자 = 지금, 괄호 = 처음보다)</span><div class="seg" id="gRange"><button data-r="all">전체</button><button data-r="live">30분</button></div></div>
+    <div class="card"><div class="cardHead"><label>파노 (체크 전압 환산)</label><b id="gNowPano" class="gv"></b></div><svg id="gPano" viewBox="0 0 320 110" class="chart"></svg></div>
+    <div class="card"><div class="cardHead"><label>모터 전류 (A)</label><b id="gNowA" class="gv"></b></div><svg id="gAmp" viewBox="0 0 320 110" class="chart"></svg></div>
+    <div class="card"><div class="cardHead"><label>모터 전압 (V)</label><b id="gNowV" class="gv"></b></div><svg id="gVolt" viewBox="0 0 320 110" class="chart"></svg></div>
+    <div class="sec">STEP별 변화 (체크할 때마다 한 점)</div>
+    <div class="card"><div class="cardHead"><label>파노</label><b id="gRP" class="gv"></b></div><svg id="gRPano" viewBox="0 0 320 110" class="chart"></svg></div>
+    <div class="card"><div class="cardHead"><label>손실 토크 (mNm) · 낮을수록 마찰 적음</label><b id="gRL" class="gv"></b></div><svg id="gRLoss" viewBox="0 0 320 110" class="chart"></svg></div>
+    <div class="card"><div class="cardHead"><label>체크 전류 (A)</label><b id="gRA" class="gv"></b></div><svg id="gRAmp" viewBox="0 0 320 110" class="chart"></svg></div>
+    <div class="card"><div class="cardHead"><label>측정 저항 (Ω)</label><b id="gRR" class="gv"></b></div><svg id="gRRes" viewBox="0 0 320 110" class="chart"></svg></div>
+    <div class="card"><div class="cardHead"><label>토크 상수 (mNm/A)</label><b id="gRK" class="gv"></b></div><svg id="gRKt" viewBox="0 0 320 110" class="chart"></svg></div>
+    <div class="btns col"><button id="gClear" class="ghost">그래프 기록 지우기</button></div>
+  </section>
+
+  <!-- 데이터 -->
+  <section id="tab-data" class="tab">
+    <div class="cardHead"><h3 id="dataTitle">모터 데이터</h3><button id="bData" class="small">새로고침</button></div>
+    <div id="dataGrid" class="dgrid"></div>
+    <p class="note">마지막 체크(2.8 / 2.9 V)에서 잰 값입니다. <span id="dataNote"></span></p>
+  </section>
+
+  <!-- 기기 -->
+  <section id="tab-dev" class="tab">
+    <div class="card">
+      <div class="cardHead"><label>버전</label><button id="bVer" class="small">확인</button></div>
+      <div class="rows" id="verRows"></div>
+    </div>
+    <div class="card">
+      <label>펌웨어 업데이트</label>
+      <p class="note">파노체커 펌웨어는 다이얼에 먼저 저장한 뒤 다이얼이 블루투스로 파노체커에 보냅니다.</p>
+      <div class="btns col">
+        <button id="fwPanoIn" class="hide">앱에 들어있는 파노 펌웨어 <span id="inPano"></span></button>
+        <button id="fwDialIn" class="hide">앱에 들어있는 다이얼 펌웨어 <span id="inDial"></span></button>
+        <button id="fwPanoFile" class="ghost">파노 펌웨어 파일 선택 (.bin)</button>
+        <button id="fwDialFile" class="ghost">다이얼 펌웨어 파일 선택 (.bin)</button>
+        <button id="fwSend" class="primary">다이얼에 저장된 파노 펌웨어를 파노체커로 전송</button>
+      </div>
+      <div class="prog hide" id="fwProg"><div id="fwBar"></div></div>
+      <div id="fwMsg" class="dim"></div>
+    </div>
+    <div class="card">
+      <label>연결 기록</label>
+      <pre id="logBox"></pre>
+    </div>
+  </section>
+</main>
+
+<nav>
+  <button data-tab="run" class="on">진행</button>
+  <button data-tab="set">설정</button>
+  <button data-tab="graph">그래프</button>
+  <button data-tab="data">데이터</button>
+  <button data-tab="dev">기기</button>
+</nav>
+
+<!-- 연결 창 -->
+<div id="sheet" class="sheet hide">
+  <div class="sheetIn">
+    <h3>다이얼 연결</h3>
+    <div id="devList" class="devList"><div class="dim">찾는 중…</div></div>
+    <label class="pinL">연결 번호 (다이얼 → 연결 → 휴대폰 번호)</label>
+    <input id="pin" inputmode="numeric" maxlength="6" placeholder="6자리">
+    <div class="btns">
+      <button id="sheetScan">다시 찾기</button>
+      <button id="sheetClose" class="ghost">닫기</button>
+    </div>
+  </div>
+</div>
+<!-- 시작 확인 창 -->
+<div id="ask" class="sheet hide">
+  <div class="sheetIn">
+    <h3>길들인 양을 초기화할까요?</h3>
+    <p class="note">지금까지 이 모터에 <b id="askAcc"></b> 길들였습니다.<br>
+    <b>아니요</b> = 같은 모터를 이어서 길들이기 (나눠서 진행할 때)<br>
+    <b>예</b> = 새 모터 (길들인 양·측정 저항을 0부터)</p>
+    <div class="btns">
+      <button id="askNo" class="primary">아니요 (이어서)</button>
+      <button id="askYes">예 (새 모터)</button>
+    </div>
+    <div class="btns col"><button id="askCancel" class="ghost">취소</button></div>
+  </div>
+</div>
+<div id="toast" class="toast hide"></div>
+
+<script src="native_web.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
