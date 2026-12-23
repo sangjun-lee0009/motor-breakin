@@ -22,7 +22,7 @@
   function motor() {
     const m = Motors.current() || { id: 'x', ty: '' }, r = hash(m.id), t = TY.find(x => x[0].test(m.ty + m.nm)) || [0, 480, .4, .62];
     const hz = t[1] * (.96 + r() * .07), R = t[2] * (.92 + r() * .18), I = t[3] * (.92 + r() * .2);
-    return { id: m.id, R, I, k: (2.8 - R * I) / hz, gain: .05 + r() * .05, tau: 1500 + r() * 1500, rev: .965 + r() * .03, vib: 10 + r() * 9, jit: .8 + r() * 2.2, ij: .02, w0: m.vw || 0, ...(m.id === 'ex5' ? { R: R * 1.38, I: I * 1.12, vib: 41, jit: 6, ij: .28, gain: 0 } : {}) };
+    return { id: m.id, R, I, k: (2.8 - R * I) / hz, gain: .05 + r() * .05, tau: 1500 + r() * 1500, rev: .965 + r() * .03, vib: 10 + r() * 9, jit: .8 + r() * 2.2, ij: .02, un: 9 + r() * 12, no: 5 + r() * 8, w0: m.vw || 0, ...(m.id === 'ex5' ? { R: R * 1.38, I: I * 1.12, vib: 41, jit: 6, ij: .28, un: 64, no: 48, gain: 0 } : {}) };
   }
   const wear = m => m.w0 + (D.wear[m.id] || 0);
   function phys(v, dir) {
@@ -30,6 +30,7 @@
     const hz = (v - m.R * i) / m.k * (1 - m.gain * f) * (dir ? m.rev : 1);
     return { m, i: i + (Math.random() - .5) * m.ij, hz: hz + (Math.random() - .5) * 2 * m.jit * (1 + f), vc: m.vib * (1 + .35 * f) + (Math.random() - .5) };
   }
+  const wave = m => { const f = 1 + .8 * Math.exp(-wear(m) / m.tau), un = m.un * f * (.95 + Math.random() * .1), no = m.no * f * (.95 + Math.random() * .1); return { con: +Math.hypot(un, no).toFixed(1), un: +un.toFixed(1), no: +no.toFixed(1) }; };
   // 처음 들어오면 비교해 볼 예시 모터 5개를 넣어 둔다
   if (!Motors.lib.list.length) {
     const now = Date.now(), DAY = 864e5;
@@ -37,7 +38,7 @@
       const m = { id, nm, ty, memo: '예시 모터', at: w / 1.8, r: null, res: {}, last: 0, st: [], made: now - d * DAY, vw: 0 }; Motors.lib.list.push(m);
       const old = id === 'ex5', at = (vw, dir) => { m.vw = vw; Motors.lib.cur = id; return phys(2.8, dir); };
       for (let i = 0; i <= n; i++) { const q = at(w * i / n, 0), f = old ? 1 - i / n : 0; m.st.push({ p: Math.round(q.hz * (1 + .12 * f)), t: now - d * DAY + i * 36e5, v: 2.8, dir: 0, a: q.i * (1 - .1 * f), r: +(q.m.R * (1 - .27 * f)).toFixed(2), ai: old ? 1 + 8 * i / n : .8 }); }
-      for (const dir of [1, 0]) { const q = at(w, dir); m.r = +q.m.R.toFixed(2); m.res[dir] = { t: now - d * DAY + n * 36e5, p: dir ? Math.round(q.hz) : m.st[n].p, hz: dir ? q.hz : m.st[n].p, v: 2.8, vn: 2.8, a: q.i, sp: q.m.jit, vc: q.vc, ai: old ? 9 : .8 }; }
+      for (const dir of [1, 0]) { const q = at(w, dir); m.r = +q.m.R.toFixed(2); m.res[dir] = { t: now - d * DAY + n * 36e5, p: dir ? Math.round(q.hz) : m.st[n].p, hz: dir ? q.hz : m.st[n].p, v: 2.8, vn: 2.8, a: q.i, sp: q.m.jit, vc: q.vc, ai: old ? 9 : .8, cn: wave(q.m) }; }
     });
     Motors.lib.cur = null; Motors.save(); Motors.draw();
   }
@@ -71,7 +72,7 @@
     if (S.ph === 4) {
       const p = phys(S.v, S.dir), z = S.smp.map(x => x.hz).sort((a, b) => a - b), hz = z.length ? z[z.length >> 1] : p.hz, a = S.smp.length ? S.smp.reduce((s, x) => s + x.i, 0) / S.smp.length : p.i;
       if (!S.only) D.rm = +p.m.R.toFixed(2);
-      D.last = { hz, v: S.v, a }; D.log.push(Math.round(hz)); if (D.log.length > 30) D.log.shift(); D.ln++;
+      D.last = { hz, v: S.v, a, cn: wave(p.m) }; D.log.push(Math.round(hz)); if (D.log.length > 30) D.log.shift(); D.ln++;
       if (S.only || Math.round(hz) >= C('target')) set(Math.round(hz) >= C('target') ? 5 : 6, 0);
       else if (C('rounds') && S.ro >= C('rounds')) set(6, 0);
       else set(2, C(`s${P[0] || 1}.run`), { st: 0 });      // 체크 뒤에는 첫 패턴만큼 쉬고 다음 STEP
@@ -118,6 +119,7 @@
       const L = D.last, r = D.rm || .27;
       if (!L) { say('data {"ok":0}'); return; }
       const rpm = L.hz * 60, e = L.v - L.a * r, kv = rpm / e, kt = 9549.3 / kv, x = (v, k) => +v.toFixed(k);
+      say('con ' + JSON.stringify(L.cn || {}));
       say('data ' + JSON.stringify({ ok: 1, pano: Math.round(L.hz), hz: x(L.hz, 1), rpm: x(rpm, 0), v: x(L.v, 2), a: x(L.a, 3), w: x(L.v * L.a, 2), bemf: x(e, 3), kv: x(kv, 0), kt: x(kt, 4), loss: x(kt * L.a, 4), sa: x(L.v / r, 2), st: x(kt * L.v / r, 3), pm: x(L.v * L.v / 4 / r, 2), r: x(r, 2), rm: D.rm ? 1 : 0 }));
     } else if (c === 'panoupd') say('err 가상 기기는 업데이트가 없습니다');
     save();

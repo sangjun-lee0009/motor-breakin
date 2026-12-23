@@ -84,6 +84,7 @@ window.onLine = line => {
   if (line === 'err auth') { store.set('pin_' + st.devId, ''); $('pin').value = ''; Link.disconnect(); toast('연결 번호가 틀렸습니다'); log('인증 실패'); $('sheet').classList.remove('hide'); return; }
   if (line.startsWith('cfg ')) { line.slice(4).split(',').forEach(kv => { const [k, v] = kv.split('='); if (k) st.cfg[k] = +v; }); return; }
   if (line === 'ok get') { renderSet(); return; }
+  if (line.startsWith('con ')) { try { st.con = JSON.parse(line.slice(4)); } catch (e) { st.con = null; } return; }      // 전류 파형 컨디션 (H1.1 v101). data보다 먼저 온다
   if (line.startsWith('data ')) { try { st.data = JSON.parse(line.slice(5)); } catch (e) {} renderData(); Motors.onData(); if (graphOn()) renderGraphs(); return; }
   if (line.startsWith('log ')) { st.log = line.slice(4).split(',').filter(x => x).map(Number); renderLog(); return; }
   if (line.startsWith('ver ')) { line.slice(4).split(',').forEach(kv => { const [k, v] = kv.split('='); st.ver[k] = v; }); renderVer(); return; }
