@@ -18,7 +18,7 @@
     's3.on': 1, 's3.dir': 0, 's3.v': 24, 's3.run': 60, 's3.rest': 60, 's4.on': 0, 's4.dir': 0, 's4.v': 28, 's4.run': 60, 's4.rest': 60 }, D.cfg);
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(D)); } catch (e) {} };
   const hash = s => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return () => { h = Math.imul(h ^ (h >>> 15), 2246822507) + 1 | 0; return ((h ^ (h >>> 13)) >>> 0) / 4294967296; }; };
-  const TY = [[/마하/, 615, .24, 1.05], [/하이퍼|스피드|울트라|플라즈마/, 560, .28, .85], [/레브/, 505, .44, .56], [/토크/, 432, .4, .58], [/아토믹|라이트/, 470, .42, .6]];
+  const TY = [[/마하/, 615, .24, 1.05], [/하이퍼|스피드|울트라|플라즈마|스프린트|파워/, 560, .28, .85], [/레브|랩튠/, 505, .44, .56], [/토크/, 432, .4, .58], [/아토믹|라이트/, 470, .42, .6]];
   function motor() {
     const m = Motors.current() || { id: 'x', ty: '' }, r = hash(m.id), t = TY.find(x => x[0].test(m.ty + m.nm)) || [0, 480, .4, .62];
     const hz = t[1] * (.96 + r() * .07), R = t[2] * (.92 + r() * .18), I = t[3] * (.92 + r() * .2);
@@ -34,7 +34,7 @@
   // 처음 들어오면 비교해 볼 예시 모터 5개를 넣어 둔다
   if (!Motors.lib.list.length) {
     const now = Date.now(), DAY = 864e5;
-    [['ex1', '하이퍼 1호', '하이퍼대시3', 5200, 4, 9], ['ex2', '하이퍼 2호', '하이퍼대시3', 3400, 3, 6], ['ex3', '토크튠 A', '토크튠2', 4100, 4, 4], ['ex4', '레브튠 A', '레브튠2', 2600, 3, 2], ['ex5', '오래 쓴 하이퍼', '하이퍼대시3', 30000, 5, 1]].forEach(([id, nm, ty, w, n, d]) => {
+    [['ex1', '하이퍼 1호', '하이퍼대쉬3', 5200, 4, 9], ['ex2', '하이퍼 2호', '하이퍼대쉬3', 3400, 3, 6], ['ex3', '토크튠 A', '토크튠', 4100, 4, 4], ['ex4', '랩튠 A', '랩튠', 2600, 3, 2], ['ex5', '오래 쓴 하이퍼', '하이퍼대쉬3', 30000, 5, 1]].forEach(([id, nm, ty, w, n, d]) => {
       const m = { id, nm, ty, memo: '예시 모터', at: w / 1.8, r: null, res: {}, last: 0, st: [], made: now - d * DAY, vw: 0 }; Motors.lib.list.push(m);
       const old = id === 'ex5', at = (vw, dir) => { m.vw = vw; Motors.lib.cur = id; return phys(2.8, dir); };
       for (let i = 0; i <= n; i++) { const q = at(w * i / n, 0), f = old ? 1 - i / n : 0; m.st.push({ p: Math.round(q.hz * (1 + .12 * f)), t: now - d * DAY + i * 36e5, v: 2.8, dir: 0, a: q.i * (1 - .1 * f), r: +(q.m.R * (1 - .27 * f)).toFixed(2), ai: old ? 1 + 8 * i / n : .8 }); }

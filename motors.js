@@ -3,13 +3,17 @@
 const Motors = (() => {
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const f = (x, d = 0, u = '') => x == null || !isFinite(x) ? '-' : x.toFixed(d) + (u ? ' ' + u : '');
-  const TYPES = ['하이퍼대시3', '토크튠2', '레브튠2', '아토믹튠2', '라이트대시', '파워대시', '스프린트대시', '울트라대시', '플라즈마대시', '마하대시 PRO', '하이퍼대시 PRO', '토크튠2 PRO', '레브튠2 PRO', '아토믹튠2 PRO', '라이트대시 PRO', '노멀 모터', '기타'], ETC = '직접 입력…';
-  const COL = { 하이퍼: '#b81d2f', 토크: '#e07b00', 레브: '#2f6fd0', 아토믹: '#7b3fb0', 라이트: '#1f8a4c', 파워: '#8a5a2b', 스프린트: '#c2185b', 울트라: '#37474f', 플라즈마: '#00838f', 마하: '#d4a900' }, colOf = ty => { const k = Object.keys(COL).find(k => ty.startsWith(k)); return k ? COL[k] : '#75838a'; };
+  const TYPES = ['플라즈마대쉬', '울트라대쉬', '마하대쉬 PRO', '스프린트대쉬', '파워대쉬', '하이퍼대쉬3', '하이퍼대쉬 PRO', '라이트대쉬', '라이트대쉬 PRO', '아토믹튠', '아토믹튠 PRO', '토크튠', '토크튠 PRO', '랩튠', '랩튠 PRO', '노멀 모터', '기타'], ETC = '직접 입력…';
+  const tyFix = t => { const n = t.replace('대시', '대쉬').replace('레브튠', '랩튠').replace('튠2', '튠'); return TYPES.includes(n) ? n : t; };      // 예전 이름으로 저장된 모터를 지금 이름으로
+  // 캡(뒤쪽 플라스틱)·몸통·라벨 색: 타미야 공식 모터 카탈로그와 제품 사진 기준. 몸통·라벨을 안 적으면 은색·검정
+  const LOOK = { 플라즈마: ['#6b7074', '#2b2e30', '#c8b46a'], 울트라: ['#1d1f21', '#cfc7ad'], 마하: ['#d4202c', '', '#ecd96b'], 스프린트: ['#d5d9da'], 파워: ['#0f7a5c'], 하이퍼: ['#d4202c'], 라이트: ['#f2c500'], 아토믹: ['#1d1f21'], 토크: ['#f26a1b'], 랩튠: ['#1f56b5'], 레브: ['#1f56b5'], 노멀: ['#f4f3ec'] };
+  const lookOf = ty => LOOK[Object.keys(LOOK).find(k => ty.startsWith(k))] || ['#9aa5ab'];
   const CC = ['#b81d2f', '#2f6fd0', '#1f8a4c', '#b05f00'];
   const uid = () => 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   // cur = 앱에서 고른 모터, own = 다이얼의 누적값이 속한 모터, at = 마지막으로 본 다이얼 누적 초, seen = 마지막으로 저장한 체크
   let L = { cur: null, own: null, at: 0, seen: '', list: [] };
   try { const x = JSON.parse(store.get('motors', '')); if (x && Array.isArray(x.list)) L = x; } catch (e) {}
+  for (const m of L.list) m.ty = tyFix(m.ty);
   let ui = { t: 'lib', id: null, ty: '전체', cmp: [], rk: 'hz', gear: 3.5, dia: 26 };
   try { Object.assign(ui, JSON.parse(store.get('motorUi', '{}')), { t: 'lib', id: null }); } catch (e) {}
   const save = () => { if (window.WIPED) return; store.set('motors', JSON.stringify(L)); store.set('motorUi', JSON.stringify({ cmp: ui.cmp, gear: ui.gear, dia: ui.dia })); };
@@ -113,7 +117,10 @@ const Motors = (() => {
   }
 
   // ---------------------------------------------------------- 그림
-  const icon = ty => `<svg width="44" height="44" viewBox="0 0 44 44" aria-hidden="true"><rect x="8" y="10" width="22" height="24" rx="4" fill="#aeb8bd"/><rect x="8" y="10" width="22" height="7" rx="3" fill="#cdd5d9"/><rect x="28" y="10" width="7" height="24" rx="2.5" fill="${colOf(ty)}"/><rect x="2" y="20.5" width="7" height="3" rx="1" fill="#75838a"/><rect x="35" y="14" width="4" height="4" fill="#c9a24a"/><rect x="35" y="26" width="4" height="4" fill="#c9a24a"/></svg>`;
+  const icon = ty => {                                      // PRO = 축이 양쪽으로 나온 모터
+    const [cap, can, lab] = lookOf(ty), pro = /PRO\s*$/i.test(ty), sh = '#8b969c';
+    return `<svg width="44" height="44" viewBox="0 0 44 44" aria-hidden="true"><rect x="1" y="20.6" width="9" height="2.8" rx="1" fill="${sh}"/>${pro ? `<rect x="34" y="20.6" width="9" height="2.8" rx="1" fill="${sh}"/>` : ''}<rect x="34" y="13" width="4" height="4" fill="#c9a24a"/><rect x="34" y="27" width="4" height="4" fill="#c9a24a"/><rect x="8" y="10" width="21" height="24" rx="4" fill="${can || '#aeb8bd'}"/><rect x="9" y="11" width="19" height="4" rx="2" fill="#fff" opacity="${can === '#2b2e30' ? .22 : .5}"/><rect x="12" y="18" width="13" height="10" rx="1" fill="${lab || '#23282b'}"/><rect x="27.5" y="10.5" width="7.5" height="23" rx="2.5" fill="${cap}" stroke="#000" stroke-opacity=".28"/></svg>`;
+  };
   function line(series, xs, label, h = 170) {
     const W = 360, l = 38, R = 24, T = 12, B = 26, a = series.flatMap(s => s.p); let lo = Math.min(...a), hi = Math.max(...a); const p = Math.max((hi - lo) * .12, 4); lo -= p; hi += p;
     const X = i => l + (W - l - R) * (xs.length > 1 ? i / (xs.length - 1) : .5), Y = v => T + (h - T - B) * (1 - (v - lo) / (hi - lo)), ev = Math.ceil(xs.length / 7); let o = '';
@@ -129,7 +136,7 @@ const Motors = (() => {
   // ---------------------------------------------------------- 화면
   const seg = () => `<div class="seg wide">${[['lib', '보관함'], ['cmp', '비교 ' + ui.cmp.length], ['rank', '순위'], ['raw', '마지막 체크']].map(a => `<button data-t="${a[0]}" class="${ui.t === a[0] ? 'on' : ''}">${a[1]}</button>`).join('')}</div>`;
   function lib() {
-    const ts = ['전체', ...new Set(L.list.map(m => m.ty))]; if (!ts.includes(ui.ty)) ui.ty = '전체';
+    const ts = ['전체', ...[...new Set(L.list.map(m => m.ty))].sort((a, b) => (TYPES.indexOf(a) + 1 || 99) - (TYPES.indexOf(b) + 1 || 99))]; if (!ts.includes(ui.ty)) ui.ty = '전체';
     const l = all().filter(o => ui.ty === '전체' || o.m.ty === ui.ty).sort((a, b) => (b.hz || 0) - (a.hz || 0));
     return seg() + (L.list.length ? '' : '<div class="card" style="text-align:center;padding:30px 16px"><h3>아직 모터가 없습니다</h3><div class="dim">모터를 등록하고 체크하면 여기에 쌓입니다.</div></div>') +
       (ts.length > 2 ? `<div class="chips">${ts.map(t => `<button data-ty="${esc(t)}" class="${ui.ty === t ? 'on' : ''}">${esc(t)}</button>`).join('')}</div>` : '') +
@@ -231,7 +238,7 @@ const Motors = (() => {
     const j = JSON.parse(txt); if (j.app !== 'motor-breakin' || !Array.isArray(j.list)) throw 0; let n = 0;
     for (const x of j.list.slice(0, 200)) {
       if (!x || typeof x.nm !== 'string') continue;
-      const m = { id: uid(), nm: x.nm.slice(0, 20) || '모터', ty: String(x.ty || '기타').slice(0, 20), memo: String(x.memo || '').slice(0, 60), at: num(x.at, 0, 1e8) || 0, r: num(x.r, .01, 5), res: {}, last: null, st: [], made: Date.now() };
+      const m = { id: uid(), nm: x.nm.slice(0, 20) || '모터', ty: tyFix(String(x.ty || '기타').slice(0, 20)), memo: String(x.memo || '').slice(0, 60), at: num(x.at, 0, 1e8) || 0, r: num(x.r, .01, 5), res: {}, last: null, st: [], made: Date.now() };
       for (const d of [0, 1]) { const q = x.res && x.res[d]; if (q && num(q.p, 1, 2000) && num(q.hz, 1, 2000) && num(q.v, .3, 5) && num(q.a, .001, 20) && num(q.vn, .3, 5)) m.res[d] = { t: num(q.t, 0, 1e14) || 0, p: q.p, hz: q.hz, v: q.v, vn: q.vn, a: q.a, sp: num(q.sp, 0, 500), vc: num(q.vc, 0, 1e4), ai: num(q.ai, 0, 1000), cn: q.cn && num(q.cn.con, 0, 1e4) != null ? { con: +q.cn.con, un: num(q.cn.un, 0, 1e4) || 0, no: num(q.cn.no, 0, 1e4) || 0 } : null }; }
       m.last = m.res[x.last === 1 ? 1 : 0] ? (x.last === 1 ? 1 : 0) : m.res[0] ? 0 : m.res[1] ? 1 : null;
       for (const s of Array.isArray(x.st) ? x.st.slice(-200) : []) if (s && num(s.p, 1, 2000) && num(s.v, .3, 5)) m.st.push({ p: s.p, t: num(s.t, 0, 1e14) || 0, v: s.v, dir: s.dir ? 1 : 0, a: num(s.a, .001, 20), r: num(s.r, .01, 5), ai: num(s.ai, 0, 1000) });
