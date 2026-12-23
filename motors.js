@@ -148,7 +148,7 @@ const Motors = (() => {
   const speed = o => o.hz * 60 / ui.gear * Math.PI * ui.dia * 60 / 1e6;
   // 상태 카드 + 네 가지 능력: 진행 화면과 모터 상세 화면이 같이 쓴다
   const condBox = o =>
-      `<div class="card"><div class="cond"><h3 style="margin:0">코뮤·모터 상태 <span class="tag">추정</span></h3><b class="st${o.cl || 0}">${o.cs ?? '-'}<small>${o.cs == null ? '' : '/ 100'}</small></b></div>${o.cw.length ? `<table class="cutT"><tbody>${o.cw.map(q => `<tr><th scope="row">${q[0]}</th><td>${q[1]}</td><td class="st${q[2] >= 25 ? 2 : q[2] ? 1 : 0}">${q[2] ? '-' + q[2] : 0}점</td></tr>`).join('')}</tbody></table>` : '<div class="dim">체크를 한 번 더 하면 점수가 나옵니다</div>'}<div class="cond conM"><span>전류 파형 컨디션 <span class="dim">낮을수록 좋음</span></span><b>${o.con == null ? '측정 전' : f(o.con, 0)}</b></div>${o.con == null ? '<div class="dim">H1.1과 다이얼을 새 펌웨어로 바꾸면 측정됩니다</div>' : `<div class="dim">불균형 ${f(o.un, 0)}% · 잡음 ${f(o.no, 0)}%</div>`}</div>`;
+      `<div class="card"><div class="cond"><h3 style="margin:0">코뮤·모터 상태 <span class="tag">추정</span></h3><b class="st${o.cl || 0}">${o.cs ?? '-'}<small>${o.cs == null ? '' : '/ 100'}</small></b></div>${o.cw && o.cw.length ? `<table class="cutT"><tbody>${o.cw.map(q => `<tr><th scope="row">${q[0]}</th><td>${q[1]}</td><td class="st${q[2] >= 25 ? 2 : q[2] ? 1 : 0}">${q[2] ? '-' + q[2] : 0}점</td></tr>`).join('')}</tbody></table>` : `<div class="dim">${o.x ? '체크를 한 번 더 하면' : o.m ? '체크가 끝나면' : '모터를 고르고 체크하면'} 점수가 나옵니다</div>`}<div class="cond conM"><span>전류 파형 컨디션 <span class="dim">낮을수록 좋음</span></span><b>${o.con == null ? '측정 전' : f(o.con, 0)}</b></div>${!o.x ? '' : o.con == null ? '<div class="dim">H1.1과 다이얼을 새 펌웨어로 바꾸면 측정됩니다</div>' : `<div class="dim">불균형 ${f(o.un, 0)}% · 잡음 ${f(o.no, 0)}%</div>`}</div>`;
   const powBox = o =>
       `<div class="big4">${Object.keys(AX).map(k => `<div class="card"><label>${AX[k][0]}${GUESS[k] ? ' (추정)' : ''}</label><b>${k === 'sp' && o.sp != null ? '±' : ''}${f(o[k], AX[k][2])}<small>${o[k] == null ? '' : AX[k][1]}</small></b><div class="barM"><i style="width:${pos(o, k)}%"></i></div><span class="dim">${rank(o, k)}</span></div>`).join('')}</div>`;
   function det() {
@@ -179,8 +179,8 @@ const Motors = (() => {
     return seg() + `<div class="chips">${Object.keys(RK).map(x => `<button data-r="${x}" class="${x === k ? 'on' : ''}">${RK[x][0]}</button>`).join('')}</div><div class="card"><h3>${RK[k][1]}${GUESS[k] ? ' <span class="tag">추정</span>' : ''}</h3>${l.length ? l.map((o, i) => `<button class="rkM" data-d="${o.id}"><span class="n">${i + 1}</span><span><b>${esc(o.nm)}</b> <span class="dim">${esc(o.m.ty)}</span>${mix ? ` <span class="tag w">${cond(o)}</span>` : ''}</span><b class="v">${k === 'sp' ? '±' : ''}${f(o[k], a[2])} <span class="dim">${a[1]}</span></b></button>`).join('') : '<div class="dim">아직 측정한 모터가 없습니다</div>'}</div>` + (no.length ? `<div class="dim">측정 전이라 빠진 모터: ${no.map(o => esc(o.nm)).join(', ')}</div>` : '');
   }
   function draw(top) {
-    const c = current(), co = c && est(c);
-    $('nowStat').innerHTML = !c ? '' : co.x ? powBox(co) + condBox(co) : '<div class="card dim">체크가 한 번 끝나면 여기에 모터 상태가 나옵니다</div>';
+    const c = current(), co = c ? est(c) : {};            // 모터를 고르기 전이나 체크 전에도 빈 칸으로 항상 보여 준다
+    $('nowStat').innerHTML = powBox(co) + condBox(co);
     const raw = ui.t === 'raw'; $('rawBox').classList.toggle('hide', !raw);
     if (document.activeElement && ['mGear', 'mDia'].includes(document.activeElement.id) && !top) return;
     $('motorBody').innerHTML = raw ? seg() : { lib, det, cmp, rank: rnk }[ui.t]();

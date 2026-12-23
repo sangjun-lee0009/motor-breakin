@@ -40,8 +40,9 @@
       for (let i = 0; i <= n; i++) { const q = at(w * i / n, 0), f = old ? 1 - i / n : 0; m.st.push({ p: Math.round(q.hz * (1 + .12 * f)), t: now - d * DAY + i * 36e5, v: 2.8, dir: 0, a: q.i * (1 - .1 * f), r: +(q.m.R * (1 - .27 * f)).toFixed(2), ai: old ? 1 + 8 * i / n : .8 }); }
       for (const dir of [1, 0]) { const q = at(w, dir); m.r = +q.m.R.toFixed(2); m.res[dir] = { t: now - d * DAY + n * 36e5, p: dir ? Math.round(q.hz) : m.st[n].p, hz: dir ? q.hz : m.st[n].p, v: 2.8, vn: 2.8, a: q.i, sp: q.m.jit, vc: q.vc, ai: old ? 9 : .8, cn: wave(q.m) }; }
     });
-    Motors.lib.cur = null; Motors.save(); Motors.draw();
+    Motors.lib.cur = null;
   }
+  if (!Motors.current()) { Motors.lib.cur = Motors.lib.list[0].id; Motors.save(); Motors.draw(); }   // 처음부터 값이 보이게 첫 모터를 골라 둔다
   // ---------------------------------------------------------- 다이얼 동작
   const S = { ph: 0, er: 0, st: 0, cy: 0, ro: 0, lt: 0, dir: 0, v: 0, only: false, back: null, smp: [], noPano: 0 };
   let on = false, want = false;
