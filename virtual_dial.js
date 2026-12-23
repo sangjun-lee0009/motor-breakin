@@ -71,7 +71,7 @@
     if (S.ph === 3) { set(4, C('checks'), { v: C('checkv') / 10 }); return; }
     if (S.ph === 4) {
       const p = phys(S.v, S.dir), z = S.smp.map(x => x.hz).sort((a, b) => a - b), hz = z.length ? z[z.length >> 1] : p.hz, a = S.smp.length ? S.smp.reduce((s, x) => s + x.i, 0) / S.smp.length : p.i;
-      if (!S.only) D.rm = +p.m.R.toFixed(2);
+      D.rm = +p.m.R.toFixed(2);                        // 실제 기기처럼 체크만 해도 저항을 잰다
       D.last = { hz, v: S.v, a, cn: wave(p.m) }; D.log.push(Math.round(hz)); if (D.log.length > 30) D.log.shift(); D.ln++;
       if (S.only || Math.round(hz) >= C('target')) set(Math.round(hz) >= C('target') ? 5 : 6, 0);
       else if (C('rounds') && S.ro >= C('rounds')) set(6, 0);

@@ -124,7 +124,7 @@ function render() {
   ['bStart', 'bCheck', 'bPause', 'bStop'].forEach(id => $(id).disabled = !on);
   if (!on) {
     $('rRound').textContent = st.conn ? '인증 대기' : '연결 안 됨'; $('rPhase').textContent = '-'; $('rBig').textContent = '--:--'; $('rSub').textContent = '';
-    $('ringBar').style.strokeDashoffset = 552.9; $('errBox').classList.add('hide');
+    $('ringBar').style.strokeDashoffset = 552.9; $('errBox').classList.add('hide'); $('liveBox').classList.add('hide');
     return;
   }
   const active = s.ph >= 1 && s.ph <= 4, paused = s.ph === 7, done = s.ph === 5 || s.ph === 6;
@@ -148,6 +148,8 @@ function render() {
   $('kPano').textContent = s.pl ? (s.pn ? `${s.pn}  (${s.hz.toFixed(1)} Hz)` : '-') : '파노 끊김';
   $('kPano').style.color = s.pl ? '' : 'var(--bad)';
   $('kVcon').textContent = s.vc ? s.vc.toFixed(1) : '-';
+  $('liveBox').classList.toggle('hide', !active);      // 도는 중에만 실시간 값
+  $('lPano').textContent = s.pl ? s.pn || '-' : '끊김'; $('lAmp').textContent = s.v > 0 ? s.a.toFixed(2) + ' A' : '-'; $('lVcon').textContent = s.vc ? s.vc.toFixed(1) : '-';
   $('kLast').textContent = s.ln ? `${s.lp} (STEP ${s.ln})` : '-';
   $('kTarget').textContent = st.cfg.target || '-';
   $('kAcc').textContent = s.acc !== undefined ? Math.round(s.acc) + ' V·s' : '-';

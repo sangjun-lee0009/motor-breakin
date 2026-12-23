@@ -40,6 +40,9 @@
       <button id="bPause">일시정지</button>
       <button id="bStop" class="warn">정지</button>
     </div>
+    <div id="liveBox" class="card live3 hide"><div><label>지금 파노</label><b id="lPano">-</b></div><div><label>전류</label><b id="lAmp">-</b></div><div><label>VCON</label><b id="lVcon">-</b></div></div>
+    <div id="nowStat"></div>
+    <details class="more"><summary>자세한 값 보기</summary>
     <div class="grid2">
       <div class="card"><label>출력</label><b id="kOut">-</b></div>
       <div class="card"><label>입력 전원</label><b id="kVin">-</b></div>
@@ -54,6 +57,7 @@
       <div class="cardHead"><label>STEP별 파노</label><span id="logInfo" class="dim"></span></div>
       <svg id="logChart" viewBox="0 0 320 130" class="chart"></svg>
     </div>
+    </details>
   </section>
 
   <!-- 설정 -->
