@@ -33,7 +33,7 @@ window.Native = (() => {
   }
 
   // ---------------------------------------------------------- 막혔을 때 원인을 화면에 표시
-  const VER = 10;
+  const VER = 11;
   let nReply = 0, nStat = 0, sentOk = 0, sendErr = '';
   function banner(s) {
     let b = document.getElementById('webNote');
@@ -216,6 +216,18 @@ window.Native = (() => {
     call('onFw', 0, '웹 버전에는 펌웨어가 없습니다. 파일을 선택해 주세요');
   }
   if ('serviceWorker' in navigator && window.isSecureContext) navigator.serviceWorker.register('sw.js').catch(() => {});
+  // 옛 화면이 남아 있으면 스스로 새 버전으로 다시 연다 (기기 연결 중이거나 길들이는 중에는 하지 않는다)
+  async function fresh() {
+    try {
+      const v = (await (await fetch('ver.txt?t=' + Date.now(), { cache: 'no-store' })).text()).trim();
+      if (!/^[0-9a-f]{8}$/.test(v) || v === window.APPV || sessionStorage.getItem('newv') === v) return;
+      const s = st.stat, busy = s && (s.ph >= 1 && s.ph <= 4 || s.ph === 7);
+      if (busy || st.conn && !location.hash.includes('demo')) return;
+      sessionStorage.setItem('newv', v); location.replace(location.pathname + '?v=' + v + location.hash);
+    } catch (e) {}
+  }
+  setTimeout(fresh, 300);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) fresh(); });
   setTimeout(() => call('onLog', '웹 버전 ' + VER), 0);
   return { scan, stopScan() {}, connect, disconnect, send, fwInfo: () => JSON.stringify(window.FW_INFO || {}), sendFw };
 })();
