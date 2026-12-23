@@ -84,7 +84,7 @@ window.onLine = line => {
   if (line === 'err auth') { store.set('pin_' + st.devId, ''); $('pin').value = ''; Link.disconnect(); toast('연결 번호가 틀렸습니다'); log('인증 실패'); $('sheet').classList.remove('hide'); return; }
   if (line.startsWith('cfg ')) { line.slice(4).split(',').forEach(kv => { const [k, v] = kv.split('='); if (k) st.cfg[k] = +v; }); return; }
   if (line === 'ok get') { renderSet(); return; }
-  if (line.startsWith('data ')) { try { st.data = JSON.parse(line.slice(5)); } catch (e) {} renderData(); addRound(); Motors.onData(); return; }
+  if (line.startsWith('data ')) { try { st.data = JSON.parse(line.slice(5)); } catch (e) {} renderData(); Motors.onData(); if (graphOn()) renderGraphs(); return; }
   if (line.startsWith('log ')) { st.log = line.slice(4).split(',').filter(x => x).map(Number); renderLog(); return; }
   if (line.startsWith('ver ')) { line.slice(4).split(',').forEach(kv => { const [k, v] = kv.split('='); st.ver[k] = v; }); renderVer(); return; }
   if (line.startsWith('ok ') && line.includes('=')) { const [k, v] = line.slice(3).split('='); st.cfg[k] = +v; return; }
@@ -175,11 +175,11 @@ const timeStep = (v, d) => {
   return Math.floor(v / s) * s === v || d > 0 ? (Math.floor(v / s) + d) * s : Math.floor(v / s) * s;
 };
 let setT = {};
-function setVal(k, v) {
+function setVal(k, v, keep) {
   st.cfg[k] = v;
   clearTimeout(setT[k]);
   setT[k] = setTimeout(() => send(`set ${k} ${v}`), 250);
-  renderSet();
+  if (!keep) renderSet();                                 // 끄는 중에 다시 그리면 손잡이를 놓치므로 그때는 숫자만 바꾼다
 }
 function rowSeg(label, k, opts) {
   return `<div class="row"><span>${label}</span><div class="seg">${opts.map(([v, t]) => `<button class="${st.cfg[k] === v ? 'on' : ''}" data-k="${k}" data-v="${v}">${t}</button>`).join('')}</div></div>`;
@@ -233,13 +233,13 @@ $('setBody').addEventListener('click', e => {
     setVal(k, Math.max(lo, Math.min(hi, v)));
   }
 });
-// 숫자를 누르면 직접 입력 (시간은 분:초 또는 초, 전류는 A)
+// 숫자를 누르면 직접 입력 (시간은 2:00 또는 200 = 2분 0초, 전류는 A)
 $('setBody').addEventListener('click', e => {
   const sp = e.target.closest('.ed'); if (!sp || sp.querySelector('input')) return;
   const k = sp.dataset.ek, kind = sp.dataset.kind, lo = +sp.dataset.lo, hi = +sp.dataset.hi, v = st.cfg[k];
   const inp = document.createElement('input');
   inp.className = 'edin';
-  inp.inputMode = kind === 't' ? 'text' : 'decimal';
+  inp.inputMode = kind === 't' ? 'numeric' : 'decimal';
   inp.value = kind === 't' ? fmtTime(v) : kind === 'a10' ? (v / 10).toFixed(1) : v;
   sp.textContent = ''; sp.appendChild(inp); inp.focus(); inp.select();
   let done = false;
@@ -248,7 +248,7 @@ $('setBody').addEventListener('click', e => {
     const t = inp.value.trim();
     let n = NaN;
     if (ok && t) {
-      if (kind === 't') { const m = t.split(':'); n = m.length === 2 ? (+m[0]) * 60 + (+m[1]) : +t; }
+      if (kind === 't') { const m = t.split(':'); n = m.length === 2 ? (+m[0]) * 60 + (+m[1]) : /^\d+$/.test(t) ? Math.floor(+t / 100) * 60 + +t % 100 : NaN; }
       else if (kind === 'a10') n = Math.round(parseFloat(t) * 10);
       else n = Math.round(parseFloat(t));
     }
@@ -258,7 +258,7 @@ $('setBody').addEventListener('click', e => {
   inp.addEventListener('keydown', ev => { if (ev.key === 'Enter') { ev.preventDefault(); fin(true); } else if (ev.key === 'Escape') fin(false); });
   inp.addEventListener('blur', () => fin(true));
 });
-$('setBody').addEventListener('input', e => { if (e.target.dataset.rk) setVal(e.target.dataset.rk, +e.target.value); });
+$('setBody').addEventListener('input', e => { const k = e.target.dataset.rk; if (!k) return; setVal(k, +e.target.value, true); e.target.previousElementSibling.querySelector('.val').textContent = (e.target.value / 10).toFixed(1) + ' V'; });
 
 // ------------------------------------------------------------ 데이터 / 기기 화면
 function renderData() {
@@ -336,11 +336,10 @@ if (SIM) log('시뮬레이터 모드');
 
 // ------------------------------------------------------------ 그래프
 const LIVE_MS = 30 * 60 * 1000, RUN_MAX = 1500;
-let live = [], rounds = [];
+let live = [];
 let run = { step: 2, pts: [] };                            // 길들이기 전체 기록: [누적 운전 초, 파노, 전류, 전압]. 길어지면 두 점씩 합쳐 간격을 늘린다
 let bucket = null, range = store.get('range', 'all'), saveT = 0;
 const load = (k, d) => { try { return JSON.parse(store.get(k, '')) || d; } catch (e) { return d; } };
-rounds = load('rounds', []);
 if (!SIM) {
   const r = load('run', null); if (r && Array.isArray(r.pts) && r.step > 0) run = r;
   live = load('live', []).filter(p => Date.now() - p.t < LIVE_MS && p.t <= Date.now());
@@ -396,26 +395,6 @@ function renderNow() {                                     // 그래프 위의 �
   $('gRec').textContent = act ? '● 기록 중' : '';
   $('gAcc').textContent = on && s.at !== undefined ? `누적 운전 ${hm(s.at)} · 길들인 양 ${Math.round(s.acc)} V·s` : '';
 }
-function addRound() {
-  const d = st.data, s = st.stat;
-  if (!d || !d.ok || !s || !s.ln) return;
-  if (rounds.length && s.ln < rounds[rounds.length - 1].ln) rounds = [];   // 새 길들이기 시작
-  const r = { ln: s.ln, p: d.pano, loss: d.loss, a: d.a, r: d.rm ? d.r : null, kt: d.kt };
-  const at = rounds.findIndex(x => x.ln === s.ln);
-  if (at >= 0) rounds[at] = r; else rounds.push(r);
-  fillRounds();
-  store.set('rounds', JSON.stringify(rounds));
-  if (graphOn()) renderGraphs();
-}
-function fillRounds() {                                    // 끊긴 동안 끝난 STEP은 다이얼이 기억하는 파노 값으로 채운다
-  const s = st.stat, L = st.log;
-  if (!s || !s.ln || L.length !== Math.min(s.ln, 30)) return;   // 목록이 아직 옛것이면 건너뜀
-  L.forEach((p, i) => {
-    const ln = s.ln - L.length + i + 1;
-    if (ln < s.ln && !rounds.some(x => x.ln === ln)) rounds.push({ ln, p, loss: null, a: null, r: null, kt: null });
-  });
-  rounds.sort((a, b) => a.ln - b.ln);
-}
 // 선 그래프: pts = [{x, y}] (y null = 끊김)
 function chart(id, pts, o) {
   const svg = $(id), W = 320, H = 110, L = 38, Rr = 8, T = 10, B = 20;
@@ -459,21 +438,18 @@ function renderGraphs() {
   $('gNowPano').textContent = trendTxt(D.map(p => p.p), 0, '');
   $('gNowA').textContent = trendTxt(D.map(p => p.a), 2, ' A');
   $('gNowV').textContent = trendTxt(D.map(p => p.v), 2, ' V');
-  const n = rounds.length, ro = { xl0: n ? 'STEP ' + rounds[0].ln : '', xl1: n ? 'STEP ' + rounds[n - 1].ln : '', dots: true, empty: '체크가 끝나면 표시됩니다' };
-  const rp = k => rounds.map(r => ({ x: r.ln, y: r[k] }));
+  const H = Motors.history(), n = H.length, ro = { xl0: n ? '1번째' : '', xl1: n > 1 ? n + '번째' : '', dots: true, empty: '이 모터의 체크가 끝나면 표시됩니다' };
+  $('gHist').textContent = Motors.current() ? `체크별 변화 · ${Motors.current().nm} (${n}번)` : '체크별 변화';
+  const rp = k => H.map((r, i) => ({ x: i, y: r[k] })), tr = (k, dec, u) => trendTxt(H.map(r => r[k]), dec, u);
   chart('gRPano', rp('p'), Object.assign({ color: '#b81d2f', dec: 0, minSpan: 10, target: st.cfg.target }, ro));
   chart('gRLoss', rp('loss'), Object.assign({ color: '#7b3fb0', dec: 3, minSpan: 0.02 }, ro));
   chart('gRAmp', rp('a'), Object.assign({ color: '#e07b00', dec: 2, minSpan: 0.05 }, ro));
   chart('gRRes', rp('r'), Object.assign({ color: '#2f6fd0', dec: 3, minSpan: 0.02 }, ro));
   chart('gRKt', rp('kt'), Object.assign({ color: '#1f8a4c', dec: 3, minSpan: 0.02 }, ro));
-  $('gRP').textContent = trendTxt(rounds.map(r => r.p), 0, '');
-  $('gRL').textContent = trendTxt(rounds.map(r => r.loss), 3, '');
-  $('gRA').textContent = trendTxt(rounds.map(r => r.a), 2, ' A');
-  $('gRR').textContent = trendTxt(rounds.map(r => r.r), 3, ' Ω');
-  $('gRK').textContent = trendTxt(rounds.map(r => r.kt), 3, '');
+  $('gRP').textContent = tr('p', 0, ''); $('gRL').textContent = tr('loss', 3, ''); $('gRA').textContent = tr('a', 2, ' A');
+  $('gRR').textContent = tr('r', 2, ' Ω'); $('gRK').textContent = tr('kt', 3, '');
 }
-$('gClear').onclick = () => { if (confirm('그래프 기록을 지울까요?')) { live = []; rounds = []; run = { step: 2, pts: [] }; bucket = null; store.set('rounds', '[]'); saveRun(true); renderGraphs(); } };
+$('gClear').onclick = () => { if (confirm('운전 기록 그래프를 지울까요? (모터별 체크 기록은 남습니다)')) { live = []; run = { step: 2, pts: [] }; bucket = null; saveRun(true); renderGraphs(); } };
 $('gRange').onclick = e => { const b = e.target.closest('button'); if (b) { range = b.dataset.r; store.set('range', range); renderGraphs(); } };
 document.addEventListener('visibilitychange', () => { if (document.hidden) saveRun(true); else if (graphOn()) renderGraphs(); });
 renderNow();
-renderGraphs();

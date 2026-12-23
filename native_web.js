@@ -33,7 +33,7 @@ window.Native = (() => {
   }
 
   // ---------------------------------------------------------- 막혔을 때 원인을 화면에 표시
-  const VER = 4;
+  const VER = 5;
   let nReply = 0, nStat = 0, sentOk = 0, sendErr = '';
   function banner(s) {
     let b = document.getElementById('webNote');

@@ -3,8 +3,8 @@
 const Motors = (() => {
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   const f = (x, d = 0, u = '') => x == null || !isFinite(x) ? '-' : x.toFixed(d) + (u ? ' ' + u : '');
-  const TYPES = ['하이퍼대시3', '토크튠2', '레브튠2', '아토믹튠2', '라이트대시', '파워대시', '스프린트대시', '울트라대시', '기타'];
-  const COL = { 하이퍼대시3: '#b81d2f', 토크튠2: '#e07b00', 레브튠2: '#2f6fd0', 아토믹튠2: '#7b3fb0', 라이트대시: '#1f8a4c', 파워대시: '#8a5a2b', 스프린트대시: '#c2185b', 울트라대시: '#37474f' };
+  const TYPES = ['하이퍼대시3', '토크튠2', '레브튠2', '아토믹튠2', '라이트대시', '파워대시', '스프린트대시', '울트라대시', '플라즈마대시', '마하대시 PRO', '하이퍼대시 PRO', '토크튠2 PRO', '레브튠2 PRO', '아토믹튠2 PRO', '라이트대시 PRO', '노멀 모터', '기타'], ETC = '직접 입력…';
+  const COL = { 하이퍼: '#b81d2f', 토크: '#e07b00', 레브: '#2f6fd0', 아토믹: '#7b3fb0', 라이트: '#1f8a4c', 파워: '#8a5a2b', 스프린트: '#c2185b', 울트라: '#37474f', 플라즈마: '#00838f', 마하: '#d4a900' }, colOf = ty => { const k = Object.keys(COL).find(k => ty.startsWith(k)); return k ? COL[k] : '#75838a'; };
   const CC = ['#b81d2f', '#2f6fd0', '#1f8a4c', '#b05f00'];
   const uid = () => 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   // cur = 앱에서 고른 모터, own = 다이얼의 누적값이 속한 모터, at = 마지막으로 본 다이얼 누적 초, seen = 마지막으로 저장한 체크
@@ -41,10 +41,11 @@ const Motors = (() => {
         if (d > 0) { if (!L.own) L.own = L.cur; const o = get(L.own); if (o) o.at += d; L.at = s.at; if (Date.now() - saveT > 10000) { saveT = Date.now(); save(); } }
       }
     }
-    if (s.ph === 4) { if (!prev || prev.ph !== 4) smp = []; if (s.pn) smp.push([s.pn, s.vc]); }
+    if (s.ph === 4) { if (!prev || prev.ph !== 4) smp = []; if (s.pn) smp.push([s.pn, s.vc, s.a]); }
     if (s.ln && s.lp && (!prev || prev.ln !== s.ln)) {
-      const z = smp.slice(Math.floor(smp.length / 3)), p = z.map(x => x[0]), c = z.map(x => x[1]).filter(x => x > 0);   // 앞 1/3은 회전이 안정되기 전이라 뺀다
-      chk = { live: !!prev, ln: s.ln, lp: s.lp, sp: prev && p.length > 3 ? (Math.max(...p) - Math.min(...p)) / 2 : null, vc: prev && c.length ? c.reduce((a, b) => a + b, 0) / c.length : null };
+      const z = smp.slice(Math.floor(smp.length / 3)), p = z.map(x => x[0]), c = z.map(x => x[1]).filter(x => x > 0), A = z.map(x => x[2]).filter(x => x > 0), am = A.reduce((a, b) => a + b, 0) / A.length;   // 앞 1/3은 회전이 안정되기 전이라 뺀다
+      chk = { live: !!prev, ln: s.ln, lp: s.lp, sp: prev && p.length > 3 ? (Math.max(...p) - Math.min(...p)) / 2 : null, vc: prev && c.length ? c.reduce((a, b) => a + b, 0) / c.length : null,
+        ai: prev && A.length > 3 ? Math.sqrt(A.reduce((q, x) => q + (x - am) ** 2, 0) / A.length) / am * 100 : null };      // 전류 흔들림(%)
       smp = [];
     }
     cardNow();
@@ -56,19 +57,39 @@ const Motors = (() => {
     if (!k.live && key === L.seen) return;                 // 다시 연결했을 뿐 새 체크가 아님
     const m = current(); if (!m) return;
     const v = st.cfg.checkv / 10, dir = st.cfg.checkdir ? 1 : 0, now = Date.now();
-    if (d.rm && L.own === L.cur) m.r = +d.r;
-    m.res[dir] = { t: now, p: d.pano, hz: +d.hz, v: +d.v, vn: v, a: +d.a, sp: k.sp, vc: k.vc }; m.last = dir;
-    m.st.push({ p: d.pano, t: now, v, dir }); if (m.st.length > 200) m.st.shift();
+    const r = d.rm && L.own === L.cur ? +d.r : null; if (r) m.r = r;
+    const [ln0, lp0] = L.seen.split(':').map(Number), same = ln0 < k.ln && st.log[ln0 - 1] === lp0;   // 연결이 끊긴 동안 끝난 체크는 다이얼이 기억하는 파노로 채운다
+    if (st.log.length === k.ln && st.log[k.ln - 1] === k.lp) st.log.slice(same ? ln0 : 0, -1).forEach((p, i, a) => m.st.push({ p, t: now - (a.length - i) * 1000, v, dir }));
+    m.res[dir] = { t: now, p: d.pano, hz: +d.hz, v: +d.v, vn: v, a: +d.a, sp: k.sp, vc: k.vc, ai: k.ai }; m.last = dir;
+    m.st.push({ p: d.pano, t: now, v, dir, a: +d.a, r, ai: k.ai }); m.st = m.st.slice(-200);
     L.seen = key; save(); draw();
+  }
+
+  // 코뮤·컨디션 추정: 이 모터의 지난 기록과 비교한다. 기준(%)은 실제 모터로 맞춰야 하는 임시값
+  function health(m, x) {
+    const s = steps(m), w = [], n = s.length; let lv = 0; const bad = (k, t) => { lv = Math.max(lv, k); w.push(t); };
+    const ai = x.ai, rs = s.map(q => q.r).filter(r => r > 0), am = s.map(q => q.a).filter(a => a > 0), best = Math.max(...s.map(q => q.p)), drop = (1 - x.p / best) * 100;
+    if (ai == null && n < 2) return { cs: null, cw: ['체크를 한 번 더 하면 판단할 수 있습니다'] };
+    if (ai != null) { if (ai > 6) bad(2, `체크 중 전류가 크게 흔들림 (${ai.toFixed(1)}%): 브러시 접촉이 불안정할 수 있음`); else if (ai > 3) bad(1, `체크 중 전류가 조금 흔들림 (${ai.toFixed(1)}%)`); else w.push(`체크 중 전류가 고름 (${ai.toFixed(1)}%)`); }
+    if (rs.length > 1) { const up = (rs[rs.length - 1] / Math.min(...rs) - 1) * 100; if (up > 30) bad(2, `저항이 제일 좋았을 때보다 ${up.toFixed(0)}% 높음: 코뮤 오염·마모 또는 집게 접촉 불량`); else if (up > 15) bad(1, `저항이 ${up.toFixed(0)}% 높아짐`); else w.push('저항이 안정적임'); }
+    if (n > 1) { if (drop > 10) bad(2, `최고 파노보다 ${drop.toFixed(0)}% 떨어짐`); else if (drop > 5) bad(1, `최고 파노보다 ${drop.toFixed(0)}% 떨어짐`); }
+    if (am.length > 1) { const g = (am[am.length - 1] / am[0] - 1) * 100; if (g < -4 && !lv) w.push(`무부하 전류가 처음보다 ${(-g).toFixed(0)}% 줄어 마찰이 줄어듦`); else if (g > 10) bad(1, `무부하 전류가 처음보다 ${g.toFixed(0)}% 늘어남`); }
+    const last = n > 1 ? s[n - 1].p - s[n - 2].p : null;
+    return { cs: lv ? ['', '주의', '나쁨'][lv] : last == null ? '이상 없음' : last > 3 ? '길드는 중' : '좋음', cl: lv, cw: w };
+  }
+  function history() {                                     // 그래프용: 지금 모터를 같은 조건으로 잰 모든 체크
+    const m = current(); if (!m) return [];
+    return steps(m).map(s => { const r = s.r || null, k = r && s.a ? (s.v - r * s.a) / s.p : 0, kt = k > 0 ? 9549.3 * k / 60 : null; return { p: s.p, a: s.a || null, r, kt, loss: kt ? kt * s.a : null }; });
   }
 
   // ---------------------------------------------------------- 계산 (추정값은 화면에 추정이라고 표시)
   function est(m) {
     const x = m.last == null ? null : m.res[m.last], o = { m, id: m.id, nm: m.nm, x, h: m.at / 3600, dir: m.last };
     if (!x) return o;
-    Object.assign(o, { hz: x.p, v: x.vn, i: x.a, sp: x.sp, vc: x.vc, w: x.v * x.a, pw: x.p / (x.v * x.a), r: m.r, fw: m.res[0] ? m.res[0].p : null, rv: m.res[1] ? m.res[1].p : null });
+    Object.assign(o, { hz: x.p, v: x.vn, i: x.a, sp: x.sp, vc: x.vc, ai: x.ai, w: x.v * x.a, pw: x.p / (x.v * x.a), r: m.r, fw: m.res[0] ? m.res[0].p : null, rv: m.res[1] ? m.res[1].p : null });
     if (m.r > 0) { const e = x.v - m.r * x.a; if (e > 0.1) { const k = e / x.hz, kt = 9549.3 / (60 / k), sa = x.v / m.r;
       Object.assign(o, { k, kv: 60 / k, kt, sa, sq: kt * sa, loss: kt * x.a, pm: x.v * x.v / 4 / m.r, ef: (1 - Math.sqrt(Math.min(1, x.a / sa))) ** 2 * 100, ld: Math.max(0, (x.v - m.r * (x.a + 1 / kt)) / k) }); } }
+    Object.assign(o, health(m, x));
     return o;
   }
   const all = () => L.list.map(est);
@@ -78,7 +99,7 @@ const Motors = (() => {
   const steps = m => { const l = m.st[m.st.length - 1]; return l ? m.st.filter(s => s.v === l.v && s.dir === l.dir) : []; };   // 같은 조건에서 잰 것만 잇는다
   function say(o) {
     const s = steps(o.m), n = s.length, g = n > 1 ? s[n - 1].p - s[n - 2].p : null;
-    const tail = g == null ? '' : g <= 3 ? `지난 체크보다 ${g > 0 ? g + ' 올라' : g < 0 ? -g + ' 내려가' : '그대로라'} 길들이기는 거의 끝난 것 같습니다.` : `지난 체크보다 ${g} 올라 더 길들일 여지가 있습니다.`;
+    const tail = g == null ? '' : g < -3 ? `지난 체크보다 ${-g} 내려갔습니다. 집게 접점과 코뮤 상태를 확인해 보세요.` : g <= 3 ? `지난 체크보다 ${g > 0 ? g + ' 올라' : g < 0 ? -g + ' 내려가' : '그대로라'} 길들이기는 거의 끝난 것 같습니다.` : `지난 체크보다 ${g} 올라 더 길들일 여지가 있습니다.`;
     if (!o.x) return '아직 체크 전입니다. 진행 탭에서 이 모터를 고르고 체크나 길들이기를 시작하세요.';
     if (!o.kt) return '힘과 효율은 길들이기 STEP을 하나 끝내면 나옵니다. ' + tail;
     const ks = Object.keys(AX).filter(k => o[k] != null); if (all().filter(x => x.kt).length < 3) return tail || '모터를 3개 이상 재면 장단점을 비교해 드립니다.';
@@ -88,7 +109,7 @@ const Motors = (() => {
   }
 
   // ---------------------------------------------------------- 그림
-  const icon = ty => `<svg width="44" height="44" viewBox="0 0 44 44" aria-hidden="true"><rect x="8" y="10" width="22" height="24" rx="4" fill="#aeb8bd"/><rect x="8" y="10" width="22" height="7" rx="3" fill="#cdd5d9"/><rect x="28" y="10" width="7" height="24" rx="2.5" fill="${COL[ty] || '#75838a'}"/><rect x="2" y="20.5" width="7" height="3" rx="1" fill="#75838a"/><rect x="35" y="14" width="4" height="4" fill="#c9a24a"/><rect x="35" y="26" width="4" height="4" fill="#c9a24a"/></svg>`;
+  const icon = ty => `<svg width="44" height="44" viewBox="0 0 44 44" aria-hidden="true"><rect x="8" y="10" width="22" height="24" rx="4" fill="#aeb8bd"/><rect x="8" y="10" width="22" height="7" rx="3" fill="#cdd5d9"/><rect x="28" y="10" width="7" height="24" rx="2.5" fill="${colOf(ty)}"/><rect x="2" y="20.5" width="7" height="3" rx="1" fill="#75838a"/><rect x="35" y="14" width="4" height="4" fill="#c9a24a"/><rect x="35" y="26" width="4" height="4" fill="#c9a24a"/></svg>`;
   function line(series, xs, label, h = 170) {
     const W = 360, l = 38, R = 24, T = 12, B = 26, a = series.flatMap(s => s.p); let lo = Math.min(...a), hi = Math.max(...a); const p = Math.max((hi - lo) * .12, 4); lo -= p; hi += p;
     const X = i => l + (W - l - R) * (xs.length > 1 ? i / (xs.length - 1) : .5), Y = v => T + (h - T - B) * (1 - (v - lo) / (hi - lo)), ev = Math.ceil(xs.length / 7); let o = '';
@@ -120,17 +141,18 @@ const Motors = (() => {
     return `<button class="backM" data-t="lib">‹ 보관함</button><div class="card"><div class="mrow">${icon(m.ty)}<div><div class="nm">${esc(m.nm)}</div><div class="dim">${esc(m.ty)}${m.memo ? ' · ' + esc(m.memo) : ''}</div></div><button class="small" data-e="${m.id}">수정</button></div>
       <div class="foot"><button data-use="${m.id}" class="${m.id === L.cur ? 'on' : ''}">${m.id === L.cur ? '지금 모터' : '이 모터로 바꾸기'}</button><button data-c="${m.id}">${ui.cmp.includes(m.id) ? '비교 빼기' : '비교 담기'}</button></div></div>
       <div class="sayM">${say(o)}</div>` + (!o.x ? '' :
+      `<div class="card"><div class="cond"><h3 style="margin:0">코뮤·모터 상태 <span class="tag">추정</span></h3><b class="st${o.cl || 0}">${o.cs || '판단 전'}</b></div><ul class="why">${o.cw.map(t => `<li>${t}</li>`).join('')}</ul><div class="dim" style="margin-top:6px">정류자를 직접 본 것이 아니라 전류·저항·파노로 짐작한 값입니다.</div></div>` +
       `<div class="big4">${Object.keys(AX).map(k => `<div class="card"><label>${AX[k][0]}${GUESS[k] ? ' (추정)' : ''}</label><b>${k === 'sp' && o.sp != null ? '±' : ''}${f(o[k], AX[k][2])}<small>${o[k] == null ? '' : AX[k][1]}</small></b><div class="barM"><i style="width:${pos(o, k)}%"></i></div><span class="dim">${rank(o, k)}</span></div>`).join('')}</div>` +
       (s.length > 1 ? `<div class="card"><h3>길들이기 효과 <span class="tag g">${g >= 0 ? '+' : ''}${g}</span></h3>${line([{ c: '#b81d2f', p: s.map(x => x.p) }], s.map((_, i) => i ? i + 1 : '처음'), '체크별 파노')}<div class="dim">${cond(o)}로 체크한 순서</div></div>` : '') +
       (o.kt ? `<div class="card"><h3>전압별 파노 <span class="tag">추정</span></h3>${line([{ c: '#b81d2f', p: curve(o) }], vl, '전압별 파노')}</div>` : '') +
       `<div class="card"><h3>예상 속도</h3><div class="inp2"><label>기어비 (:1)<input id="mGear" type="number" step="0.1" min="1" inputmode="decimal" value="${+ui.gear}"></label><label>타이어 지름 (mm)<input id="mDia" type="number" step="0.5" min="10" inputmode="decimal" value="${+ui.dia}"></label></div><div class="rows">${R('부하 없을 때 최고 속도', `<span id="mSpd">${f(speed(o), 1, 'km/h')}</span>`)}</div><div class="dim">실제 주행은 무게와 마찰 때문에 이보다 느립니다.</div></div>
-      <details class="card" open><summary>모든 수치</summary><div class="rows">${R('분당 회전수', (o.x.hz * 60).toLocaleString('ko', { maximumFractionDigits: 0 }) + ' rpm') + R('체크 전압 / 전류', `${f(o.x.v, 2)}V / ${f(o.i, 2)}A`) + R('소비 전력', f(o.w, 2, 'W')) + R('1W당 파노', f(o.pw)) + R('1mNm 부하 때 파노 (추정)', f(o.ld)) + R('Kv', f(o.kv, 0, 'rpm/V')) + R('토크 상수', f(o.kt, 2, 'mNm/A')) + R('손실 토크', f(o.loss, 2, 'mNm')) + R('멈춤 전류 (추정)', f(o.sa, 1, 'A')) + R('최대 출력 (추정)', f(o.pm, 1, 'W')) + R('모터 저항', m.r ? m.r.toFixed(2) + ' Ω' : '측정 전') + R('진동 VCON', f(o.vc, 1)) + R('정회전 / 역회전 파노', `${o.fw ?? '-'} / ${o.rv ?? '-'}`) + R('총 운전 시간', hm(Math.round(m.at))) + R('최고 기록', Math.max(...s.map(x => x.p))) + R('체크 횟수', m.st.length + '번')}</div></details>`);
+      <details class="card" open><summary>모든 수치</summary><div class="rows">${R('분당 회전수', (o.x.hz * 60).toLocaleString('ko', { maximumFractionDigits: 0 }) + ' rpm') + R('체크 전압 / 전류', `${f(o.x.v, 2)}V / ${f(o.i, 2)}A`) + R('소비 전력', f(o.w, 2, 'W')) + R('1W당 파노', f(o.pw)) + R('1mNm 부하 때 파노 (추정)', f(o.ld)) + R('Kv', f(o.kv, 0, 'rpm/V')) + R('토크 상수', f(o.kt, 2, 'mNm/A')) + R('손실 토크', f(o.loss, 2, 'mNm')) + R('멈춤 전류 (추정)', f(o.sa, 1, 'A')) + R('최대 출력 (추정)', f(o.pm, 1, 'W')) + R('모터 저항', m.r ? m.r.toFixed(2) + ' Ω' : '측정 전') + R('진동 VCON (낮을수록 좋음)', f(o.vc, 1)) + R('코뮤 상태 (추정)', `<span class="st${o.cl || 0}">${o.cs || '판단 전'}</span>`) + R('전류 흔들림 (낮을수록 좋음)', f(o.ai, 1, '%')) + R('정회전 / 역회전 파노', `${o.fw ?? '-'} / ${o.rv ?? '-'}`) + R('총 운전 시간', hm(Math.round(m.at))) + R('최고 기록', Math.max(...s.map(x => x.p))) + R('체크 횟수', m.st.length + '번')}</div></details>`);
   }
   function cmp() {
     ui.cmp = ui.cmp.filter(get); const l = ui.cmp.map(i => est(get(i))).filter(o => o.x), none = ui.cmp.map(get).filter(m => m.last == null);
     const nn = none.length ? `<div class="warnM">체크 전이라 빠진 모터: ${none.map(m => esc(m.nm)).join(', ')}</div>` : '';
     if (l.length < 2) return seg() + nn + '<div class="card" style="text-align:center;padding:34px 16px"><h3>체크한 모터를 2개 이상 담아 주세요</h3><div class="dim">보관함에서 비교 버튼을 누르면 여기에 나옵니다. 최대 4개까지 됩니다.</div></div>';
-    const T = [['파노', 'hz', 0, 1], ['멈춤 토크*', 'sq', 1, 1], ['효율* %', 'ef', 0, 1], ['흔들림 ±', 'sp', 1, -1], ['전류 A', 'i', 2, -1], ['1W당 파노', 'pw', 0, 1], ['부하 때 파노*', 'ld', 0, 1], ['저항 Ω', 'r', 2, -1], ['손실 토크', 'loss', 2, -1], ['VCON', 'vc', 1, 0], ['정회전', 'fw', 0, 0], ['역회전', 'rv', 0, 0], ['시간 h', 'h', 1, 0]];
+    const T = [['파노', 'hz', 0, 1], ['멈춤 토크*', 'sq', 1, 1], ['효율* %', 'ef', 0, 1], ['흔들림 ±', 'sp', 1, -1], ['전류 A', 'i', 2, -1], ['1W당 파노', 'pw', 0, 1], ['부하 때 파노*', 'ld', 0, 1], ['저항 Ω', 'r', 2, -1], ['손실 토크', 'loss', 2, -1], ['VCON', 'vc', 1, -1], ['전류 흔들림 %', 'ai', 1, -1], ['정회전', 'fw', 0, 0], ['역회전', 'rv', 0, 0], ['시간 h', 'h', 1, 0]];
     const cs = l.map(cond), n = c => cs.filter(x => x === c).length, base = cs.slice().sort((a, b) => n(b) - n(a))[0], dif = new Set(cs).size > 1, cv = l.map((o, i) => [o, CC[i]]).filter(a => a[0].kt);
     return seg() + nn + (dif ? `<div class="warnM"><b>체크 조건이 다릅니다.</b> ${l.map(o => esc(o.nm) + ' ' + cond(o)).join(', ')}. ${base}가 아닌 모터는 초록 표시에서 뺐습니다. 같은 조건으로 다시 체크해야 정확합니다.</div>` : '') +
       `<div class="card" style="padding:12px 10px"><table class="cmpT"><thead><tr><th></th>${l.map((o, i) => `<th scope="col"><i class="dotM" style="background:${CC[i]}"></i>${esc(o.nm)}</th>`).join('')}</tr></thead><tbody>${T.map(r => { const v = l.filter((o, i) => cs[i] === base && o[r[1]] != null).map(o => +o[r[1]].toFixed(r[2])), b = r[3] && v.length > 1 ? (r[3] > 0 ? Math.max(...v) : Math.min(...v)) : null; return `<tr><th scope="row">${r[0]}</th>${l.map((o, i) => `<td class="${b != null && cs[i] === base && o[r[1]] != null && +o[r[1]].toFixed(r[2]) === b ? 'best' : ''}">${f(o[r[1]], r[2])}</td>`).join('')}</tr>`; }).join('')}</tbody></table><div class="dim" style="margin-top:8px">초록 = 제일 좋은 값 · * 계산한 추정값</div></div>` +
@@ -167,7 +189,7 @@ const Motors = (() => {
   function edit(id) {
     editId = id; const m = get(id); $('meditT').textContent = m ? '모터 수정' : '새 모터 등록';
     $('meNm').value = m ? m.nm : ''; $('meNm').placeholder = '모터 ' + (L.list.length + 1); $('meMemo').value = m ? m.memo : '';
-    const ts = m && !TYPES.includes(m.ty) ? [m.ty, ...TYPES] : TYPES; $('meTy').innerHTML = ts.map(t => `<option ${m && m.ty === t ? 'selected' : ''}>${esc(t)}</option>`).join('');
+    const ts = [...(m && !TYPES.includes(m.ty) ? [m.ty] : []), ...TYPES, ETC]; show('meTyIn', false); $('meTyIn').value = ''; $('meTy').innerHTML = ts.map(t => `<option ${m && m.ty === t ? 'selected' : ''}>${esc(t)}</option>`).join('');
     const o = m ? L.list.filter(x => x !== m) : []; show('meMore', !!m); $('meTo').innerHTML = '<option value="">합칠 모터 선택</option>' + o.map(x => `<option value="${x.id}">${esc(x.nm)}</option>`).join('');
     show('mpick', false); show('medit', true);
   }
@@ -175,9 +197,10 @@ const Motors = (() => {
   $('mpickList').onclick = e => { const b = e.target.closest('[data-p]'); if (b && use(b.dataset.p)) { show('mpick', false); done(); } };
   $('mpickNew').onclick = () => edit(null);
   $('mpickX').onclick = () => { after = null; show('mpick', false); };
+  $('meTy').onchange = () => { const e = $('meTy').value === ETC; show('meTyIn', e); if (e) $('meTyIn').focus(); };
   $('meX').onclick = () => { after = null; show('medit', false); };
   $('meOk').onclick = () => {
-    const nm = $('meNm').value.trim().slice(0, 20), ty = $('meTy').value, memo = $('meMemo').value.trim().slice(0, 60);
+    const nm = $('meNm').value.trim().slice(0, 20), ty = $('meTy').value === ETC ? $('meTyIn').value.trim().slice(0, 20) || '기타' : $('meTy').value, memo = $('meMemo').value.trim().slice(0, 60);
     if (editId) { const m = get(editId); Object.assign(m, { nm: nm || m.nm, ty, memo }); } else { const m = add(nm, ty, memo); if (!busy()) L.cur = m.id; else toast('등록했습니다. 길들이기가 끝난 뒤 바꿀 수 있습니다'); }
     save(); show('medit', false); draw(); if (!editId) done();
   };
@@ -205,9 +228,9 @@ const Motors = (() => {
     for (const x of j.list.slice(0, 200)) {
       if (!x || typeof x.nm !== 'string') continue;
       const m = { id: uid(), nm: x.nm.slice(0, 20) || '모터', ty: String(x.ty || '기타').slice(0, 20), memo: String(x.memo || '').slice(0, 60), at: num(x.at, 0, 1e8) || 0, r: num(x.r, .01, 5), res: {}, last: null, st: [], made: Date.now() };
-      for (const d of [0, 1]) { const q = x.res && x.res[d]; if (q && num(q.p, 1, 2000) && num(q.hz, 1, 2000) && num(q.v, .3, 5) && num(q.a, .001, 20) && num(q.vn, .3, 5)) m.res[d] = { t: num(q.t, 0, 1e14) || 0, p: q.p, hz: q.hz, v: q.v, vn: q.vn, a: q.a, sp: num(q.sp, 0, 500), vc: num(q.vc, 0, 1e4) }; }
+      for (const d of [0, 1]) { const q = x.res && x.res[d]; if (q && num(q.p, 1, 2000) && num(q.hz, 1, 2000) && num(q.v, .3, 5) && num(q.a, .001, 20) && num(q.vn, .3, 5)) m.res[d] = { t: num(q.t, 0, 1e14) || 0, p: q.p, hz: q.hz, v: q.v, vn: q.vn, a: q.a, sp: num(q.sp, 0, 500), vc: num(q.vc, 0, 1e4), ai: num(q.ai, 0, 1000) }; }
       m.last = m.res[x.last === 1 ? 1 : 0] ? (x.last === 1 ? 1 : 0) : m.res[0] ? 0 : m.res[1] ? 1 : null;
-      for (const s of Array.isArray(x.st) ? x.st.slice(-200) : []) if (s && num(s.p, 1, 2000) && num(s.v, .3, 5)) m.st.push({ p: s.p, t: num(s.t, 0, 1e14) || 0, v: s.v, dir: s.dir ? 1 : 0 });
+      for (const s of Array.isArray(x.st) ? x.st.slice(-200) : []) if (s && num(s.p, 1, 2000) && num(s.v, .3, 5)) m.st.push({ p: s.p, t: num(s.t, 0, 1e14) || 0, v: s.v, dir: s.dir ? 1 : 0, a: num(s.a, .001, 20), r: num(s.r, .01, 5), ai: num(s.ai, 0, 1000) });
       if (m.last != null && !m.st.length) m.st.push({ p: m.res[m.last].p, t: m.res[m.last].t, v: m.res[m.last].vn, dir: m.last });
       L.list.push(m); n++;
     }
@@ -229,6 +252,7 @@ const Motors = (() => {
   $('nowMotor').onclick = e => { if (e.target.closest('button')) pick(); };
   document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
   window.addEventListener('pagehide', save);
-  return { current, onStat, onData, draw, pick, edit(cb) { after = cb; edit(null); }, claim, save, take, busy, isOwn: () => L.own === L.cur, back() { for (const i of ['medit', 'mpick']) if (!$(i).classList.contains('hide')) { after = null; show(i, false); return true; } if ($('tab-data').classList.contains('on') && ui.t === 'det') { ui.t = 'lib'; draw(true); return true; } return false; }, get lib() { return L; } };
+  return { current, history, onStat, onData, draw, pick, edit(cb) { after = cb; edit(null); }, claim, save, take, busy, isOwn: () => L.own === L.cur, back() { for (const i of ['medit', 'mpick']) if (!$(i).classList.contains('hide')) { after = null; show(i, false); return true; } if ($('tab-data').classList.contains('on') && ui.t === 'det') { ui.t = 'lib'; draw(true); return true; } return false; }, get lib() { return L; } };
 })();
 Motors.draw();
+renderGraphs();

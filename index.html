@@ -69,7 +69,7 @@
     <div class="card"><div class="cardHead"><label>파노 (체크 전압 환산)</label><b id="gNowPano" class="gv"></b></div><svg id="gPano" viewBox="0 0 320 110" class="chart"></svg></div>
     <div class="card"><div class="cardHead"><label>모터 전류 (A)</label><b id="gNowA" class="gv"></b></div><svg id="gAmp" viewBox="0 0 320 110" class="chart"></svg></div>
     <div class="card"><div class="cardHead"><label>모터 전압 (V)</label><b id="gNowV" class="gv"></b></div><svg id="gVolt" viewBox="0 0 320 110" class="chart"></svg></div>
-    <div class="sec">STEP별 변화 (체크할 때마다 한 점)</div>
+    <div class="sec" id="gHist">체크별 변화</div>
     <div class="card"><div class="cardHead"><label>파노</label><b id="gRP" class="gv"></b></div><svg id="gRPano" viewBox="0 0 320 110" class="chart"></svg></div>
     <div class="card"><div class="cardHead"><label>손실 토크 (mNm) · 낮을수록 마찰 적음</label><b id="gRL" class="gv"></b></div><svg id="gRLoss" viewBox="0 0 320 110" class="chart"></svg></div>
     <div class="card"><div class="cardHead"><label>체크 전류 (A)</label><b id="gRA" class="gv"></b></div><svg id="gRAmp" viewBox="0 0 320 110" class="chart"></svg></div>
@@ -159,6 +159,7 @@
   <h3 id="meditT">새 모터 등록</h3>
   <label class="pinL" for="meNm">이름</label><input id="meNm" class="fld" maxlength="20">
   <label class="pinL" for="meTy">종류</label><select id="meTy" class="fld"></select>
+  <input id="meTyIn" class="fld hide" maxlength="20" placeholder="모터 종류 직접 입력" aria-label="모터 종류 직접 입력" style="margin-top:6px">
   <label class="pinL" for="meMemo">메모</label><input id="meMemo" class="fld" maxlength="60" placeholder="구매일, 사용 차량 등">
   <div class="btns"><button id="meOk" class="primary">저장</button><button id="meX" class="ghost">취소</button></div>
   <div id="meMore" class="hide"><label class="pinL" for="meTo">다른 모터의 기록이었다면</label><select id="meTo" class="fld"></select>

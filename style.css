@@ -110,3 +110,5 @@ pre { font-size: 11.5px; color: var(--dim); white-space: pre-wrap; max-height: 1
 .sheetIn{max-height:92vh;overflow-y:auto}
 /* 가상 기기 조작줄 */
 .demoBar{display:flex;align-items:center;gap:8px;padding:7px 12px;background:#263238;color:#fff;font-size:13px}.demoBar b{flex:none}.demoBar .seg{flex:none;background:#3b4a51}.demoBar .seg button{padding:6px 8px;font-size:12.5px;color:#cfd8dc}.demoBar .seg button.on{color:var(--acc)}.demoBar select{flex:1;min-width:0;padding:7px 4px;border-radius:9px;border:0;font:inherit;background:#fff;color:var(--fg)}
+input[type=range]{height:34px;margin:0;touch-action:pan-y}
+.cond{display:flex;align-items:center;justify-content:space-between;gap:10px}.st0{color:#176b3a}.st1{color:#8a4b00}.st2{color:var(--bad)}.card .cond b{font-size:20px;margin:0}.why{margin:8px 0 0;padding-left:18px;font-size:13.5px;line-height:1.6}
