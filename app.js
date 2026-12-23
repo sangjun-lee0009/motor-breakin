@@ -93,6 +93,9 @@ window.onLine = line => {
   if (line === 'ok fwstored') { onFw(100, '파노 펌웨어를 다이얼에 저장했습니다'); toast('다이얼에 저장 완료 - 파노체커로 전송합니다'); send('panoupd'); send('ver'); return; }
   if (line === 'ok reboot') { onFw(100, '다이얼이 다시 시작합니다'); toast('다이얼 업데이트 완료'); return; }
   if (line === 'ok panoupd') { onFw(0, '파노체커로 전송 중'); return; }
+  if (line.startsWith('reg MB1-')) { $('regCode').value = line.slice(4); $('regBox').classList.remove('hide'); return; }
+  if (line === 'err cmd' && st.reg) { st.reg = 0; toast('다이얼 펌웨어 1.0.19부터 됩니다'); return; }
+  if (FWERR[line]) { toast(FWERR[line]); log(line); return; }
   if (line.startsWith('err')) { toast('기기 응답: ' + line); log(line); return; }
 };
 window.onStat = json => {
@@ -111,7 +114,10 @@ window.onStat = json => {
   Motors.onStat(prev, s);
   render();
 };
+const FWERR = { 'err sign': '제작자가 만든 파일이 아니거나 내용이 손상됐습니다', 'err otherdevice': '다른 다이얼 전용 파일입니다. 이 기기의 등록 코드로 받은 파일을 쓰세요', 'err otherpano': '다른 파노체커 전용 파일입니다. 등록 코드를 다시 보내 새 파일을 받으세요',
+  'err needsealed': '이 기기는 전용 파일(.mbf)만 받습니다', 'err sealkey': '기기 열쇠를 준비하지 못했습니다. 다이얼을 껐다 켜 보세요', 'err wrongfile': '이 기기용 파일이 아닙니다', 'err crc': '전송 중 내용이 깨졌습니다. 다시 보내세요' };
 window.onFw = (pct, msg) => {
+  for (const k in FWERR) if (msg.endsWith(k)) msg = FWERR[k];
   $('fwProg').classList.remove('hide'); $('fwBar').style.width = pct + '%';
   $('fwMsg').textContent = msg + (pct > 0 && pct < 100 ? ` ${pct}%` : '');
 };
@@ -325,6 +331,8 @@ $('bPause').onclick = () => send(st.stat && st.stat.ph === 7 ? 'resume' : 'pause
 $('bStop').onclick = () => { if (confirm('길들이기를 정지할까요?')) send('stop'); };
 $('bData').onclick = () => send('data');
 $('bVer').onclick = () => send('ver');
+$('bReg').onclick = () => { if (!st.auth) { toast('먼저 다이얼에 연결하세요'); return; } st.reg = 1; send('reg'); };
+$('regCopy').onclick = async () => { const t = $('regCode'); try { await navigator.clipboard.writeText(t.value); } catch (e) { t.select(); document.execCommand('copy'); } toast('복사했습니다'); };
 $('fwPanoIn').onclick = () => fwGo('pano', 'asset');
 $('fwDialIn').onclick = () => fwGo('dial', 'asset');
 $('fwPanoFile').onclick = () => fwGo('pano', 'file');
@@ -332,7 +340,7 @@ $('fwDialFile').onclick = () => fwGo('dial', 'file');
 $('fwSend').onclick = () => { if (!st.auth) toast('먼저 다이얼에 연결하세요'); else send('panoupd'); };
 window.goBack = () => { if (Motors.back()) return true; if (!$('ask').classList.contains('hide')) { $('ask').classList.add('hide'); return true; } if (!$('sheet').classList.contains('hide')) { $('sheet').classList.add('hide'); return true; } return false; };
 
-try { const fi = JSON.parse(Link.fwInfo()); $('inPano').textContent = fi.pano ? 'v' + fi.pano : ''; $('inDial').textContent = fi.dial ? 'v' + fi.dial : ''; } catch (e) {}
+try { const fi = JSON.parse(Link.fwInfo()); $('fwPanoIn').classList.toggle('hide', !fi.pano); $('fwDialIn').classList.toggle('hide', !fi.dial); $('inPano').textContent = fi.pano ? 'v' + fi.pano : ''; $('inDial').textContent = fi.dial ? 'v' + fi.dial : ''; } catch (e) {}
 render(); renderLog(); renderData(); renderVer();
 st.devId = store.get('lastDev', '');
 if (SIM) log('시뮬레이터 모드');

@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>모터 길들이기</title>
-<link rel="stylesheet" href="style.css?v=1b35183b">
+<link rel="stylesheet" href="style.css?v=e8dc2fce">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#b81d2f">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon192.png">
 <link rel="apple-touch-icon" href="icon192.png">
-<script>window.APPV = "1b35183b";</script>
+<script>window.APPV = "e8dc2fce";</script>
 </head>
 <body>
 <header>
@@ -102,13 +102,18 @@
       <div class="rows" id="verRows"></div>
     </div>
     <div class="card">
+      <div class="cardHead"><label>기기 등록 코드</label><button id="bReg" class="small">보기</button></div>
+      <p class="note">펌웨어는 이 코드로 등록한 다이얼에서만 열리게 만들어집니다. 제작자에게 코드를 보내면 이 기기 전용 파일(.mbf)을 받습니다. 코드는 남이 봐도 괜찮습니다.</p>
+      <div id="regBox" class="hide"><textarea id="regCode" rows="3" readonly></textarea><button id="regCopy" class="small">복사</button></div>
+    </div>
+    <div class="card">
       <label>펌웨어 업데이트</label>
       <p class="note">파노체커 펌웨어는 다이얼에 먼저 저장한 뒤 다이얼이 블루투스로 파노체커에 보냅니다.</p>
       <div class="btns col">
         <button id="fwPanoIn" class="hide">앱에 들어있는 파노 펌웨어 <span id="inPano"></span></button>
         <button id="fwDialIn" class="hide">앱에 들어있는 다이얼 펌웨어 <span id="inDial"></span></button>
-        <button id="fwPanoFile" class="ghost">파노 펌웨어 파일 선택 (.bin)</button>
-        <button id="fwDialFile" class="ghost">다이얼 펌웨어 파일 선택 (.bin)</button>
+        <button id="fwPanoFile" class="ghost">파노 펌웨어 파일 선택</button>
+        <button id="fwDialFile" class="ghost">다이얼 펌웨어 파일 선택</button>
         <button id="fwSend" class="primary">다이얼에 저장된 파노 펌웨어를 파노체커로 전송</button>
       </div>
       <div class="prog hide" id="fwProg"><div id="fwBar"></div></div>
@@ -174,9 +179,9 @@
 </div></div>
 <div id="toast" class="toast hide"></div>
 
-<script src="native_web.js?v=1b35183b"></script>
-<script src="app.js?v=1b35183b"></script>
-<script src="motors.js?v=1b35183b"></script>
-<script src="virtual_dial.js?v=1b35183b"></script>
+<script src="native_web.js?v=e8dc2fce"></script>
+<script src="app.js?v=e8dc2fce"></script>
+<script src="motors.js?v=e8dc2fce"></script>
+<script src="virtual_dial.js?v=e8dc2fce"></script>
 </body>
 </html>

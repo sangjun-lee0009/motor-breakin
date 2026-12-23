@@ -116,6 +116,7 @@
     else if (c === 'get') { say('cfg ' + Object.entries(D.cfg).map(x => x.join('=')).join(',')); say('ok get'); }
     else if (c === 'log') say('log ' + D.log.join(','));
     else if (c === 'ver') say('ver dial=가상,pano=가상,stored=');
+    else if (c === 'reg') say('reg MB1-가상기기에는등록코드가없습니다');
     else if (c === 'data') {
       const L = D.last, r = D.rm || .27;
       if (!L) { say('data {"ok":0}'); return; }

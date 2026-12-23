@@ -33,7 +33,7 @@ window.Native = (() => {
   }
 
   // ---------------------------------------------------------- 막혔을 때 원인을 화면에 표시
-  const VER = 11;
+  const VER = 12;
   let nReply = 0, nStat = 0, sentOk = 0, sendErr = '';
   function banner(s) {
     let b = document.getElementById('webNote');
@@ -157,8 +157,10 @@ window.Native = (() => {
     const s = new TextDecoder('latin1').decode(d), m = /FWTAG:((?:PANO|DIAL):[0-9]+(?:\.[0-9]+)*);/.exec(s);
     return m && m[1];
   }
+  const sealed = d => d.length > 256 && String.fromCharCode(...d.slice(0, 4)) === 'MBF1';   // 기기 전용 암호화 파일. 다이얼만 풀 수 있다
   function check(kind, d) {
-    if (d.length < 1024 || d[0] !== 0xE9) return 'ESP32 펌웨어(.bin) 파일이 아닙니다';
+    if (sealed(d)) return d[4] !== (kind === 'pano' ? 1 : 2) ? '이 기기용 파일이 아닙니다' : d.length > MAX[kind] + 256 ? '파일이 저장 공간보다 큽니다' : '';
+    if (d.length < 1024 || d[0] !== 0xE9) return '펌웨어 파일이 아닙니다';
     const t = tag(d);
     if (!t) return '모터 길들이기용 펌웨어가 아닙니다';
     if (kind === 'pano' && !t.startsWith('PANO:')) return '파노체커용 파일이 아닙니다 (다이얼용입니다)';
@@ -175,7 +177,7 @@ window.Native = (() => {
     const err = check(kind, d);
     if (err) { call('onFw', 0, err); return; }
     if (!ch) { call('onFw', 0, '다이얼에 연결되지 않았습니다'); return; }
-    call('onLog', `펌웨어 ${tag(d)} ${d.length} 바이트`);
+    call('onLog', `펌웨어 ${sealed(d) ? '기기 전용' : tag(d)} ${d.length} 바이트`);
     const f = fw = { kind, d, sent: 0, acked: 0, on: false, t: Date.now() };
     send(`fw ${kind} ${d.length} ${crc32(d).toString(16).padStart(8, '0')}`);
     const w = setInterval(() => {
@@ -207,7 +209,7 @@ window.Native = (() => {
   async function sendFw(kind, src) {
     if (src === 'file') {
       const i = document.createElement('input');
-      i.type = 'file'; i.accept = '.bin';
+      i.type = 'file'; i.accept = '.mbf,.bin';
       i.onchange = async () => { if (i.files[0]) startFw(kind, new Uint8Array(await i.files[0].arrayBuffer())); };
       i.oncancel = () => call('onFw', 0, '파일 선택 취소');
       i.click();
