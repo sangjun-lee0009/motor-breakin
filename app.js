@@ -151,7 +151,7 @@ function render() {
   $('liveBox').classList.toggle('hide', !active);      // 도는 중에만 실시간 값
   $('lPano').textContent = s.pl ? s.pn || '-' : '끊김'; $('lAmp').textContent = s.v > 0 ? s.a.toFixed(2) + ' A' : '-'; $('lVcon').textContent = s.vc ? s.vc.toFixed(1) : '-';
   $('kLast').textContent = s.ln ? `${s.lp} (STEP ${s.ln})` : '-';
-  $('kTarget').textContent = st.cfg.target || '-';
+  const tg = st.cfg.target; $('kTarget').textContent = !tg ? '-' : !s.lp ? tg : s.lp >= tg ? `${tg} 달성` : `${tg} (${tg - s.lp} 남음)`;
   $('kAcc').textContent = s.acc !== undefined ? Math.round(s.acc) + ' V·s' : '-';
   $('kAt').textContent = s.at !== undefined ? hm(s.at) : '-';
 }
