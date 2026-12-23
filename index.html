@@ -20,6 +20,7 @@
 <main>
   <!-- 진행 -->
   <section id="tab-run" class="tab on">
+    <div id="nowMotor" class="card"></div>
     <div id="errBox" class="err hide"><b id="errA"></b><span id="errB"></span></div>
     <div class="ringWrap">
       <svg viewBox="0 0 200 200" class="ring">
@@ -79,9 +80,12 @@
 
   <!-- 데이터 -->
   <section id="tab-data" class="tab">
+    <div id="motorBody"></div>
+    <div id="rawBox" class="hide">
     <div class="cardHead"><h3 id="dataTitle">모터 데이터</h3><button id="bData" class="small">새로고침</button></div>
     <div id="dataGrid" class="dgrid"></div>
     <p class="note">마지막 체크(2.8 / 2.9 V)에서 잰 값입니다. <span id="dataNote"></span></p>
+    </div>
   </section>
 
   <!-- 기기 -->
@@ -114,7 +118,7 @@
   <button data-tab="run" class="on">진행</button>
   <button data-tab="set">설정</button>
   <button data-tab="graph">그래프</button>
-  <button data-tab="data">데이터</button>
+  <button data-tab="data">모터</button>
   <button data-tab="dev">기기</button>
 </nav>
 
@@ -134,20 +138,37 @@
 <!-- 시작 확인 창 -->
 <div id="ask" class="sheet hide">
   <div class="sheetIn">
-    <h3>길들인 양을 초기화할까요?</h3>
-    <p class="note">지금까지 이 모터에 <b id="askAcc"></b> 길들였습니다.<br>
-    <b>아니요</b> = 같은 모터를 이어서 길들이기 (나눠서 진행할 때)<br>
-    <b>예</b> = 새 모터 (길들인 양·측정 저항을 0부터)</p>
+    <h3>같은 모터를 이어서 할까요?</h3>
+    <p class="note"><b id="askNm"></b>에 지금까지 <b id="askAcc"></b> 길들였습니다.<br>
+    <b>이어서</b> = 같은 모터를 나눠서 진행할 때<br>
+    <b>새 모터</b> = 새로 등록하고 길들인 양·측정 저항을 0부터</p>
     <div class="btns">
-      <button id="askNo" class="primary">아니요 (이어서)</button>
-      <button id="askYes">예 (새 모터)</button>
+      <button id="askNo" class="primary">이어서</button>
+      <button id="askYes">새 모터</button>
     </div>
     <div class="btns col"><button id="askCancel" class="ghost">취소</button></div>
   </div>
 </div>
+<!-- 모터 고르기 / 등록 창 -->
+<div id="mpick" class="sheet hide"><div class="sheetIn">
+  <h3>어느 모터인가요?</h3>
+  <div id="mpickList" class="devList"></div>
+  <div class="btns"><button id="mpickNew" class="primary">+ 새 모터 등록</button><button id="mpickX" class="ghost">닫기</button></div>
+</div></div>
+<div id="medit" class="sheet hide"><div class="sheetIn">
+  <h3 id="meditT">새 모터 등록</h3>
+  <label class="pinL" for="meNm">이름</label><input id="meNm" class="fld" maxlength="20">
+  <label class="pinL" for="meTy">종류</label><select id="meTy" class="fld"></select>
+  <label class="pinL" for="meMemo">메모</label><input id="meMemo" class="fld" maxlength="60" placeholder="구매일, 사용 차량 등">
+  <div class="btns"><button id="meOk" class="primary">저장</button><button id="meX" class="ghost">취소</button></div>
+  <div id="meMore" class="hide"><label class="pinL" for="meTo">다른 모터의 기록이었다면</label><select id="meTo" class="fld"></select>
+  <div class="btns col"><button id="meDel" class="warn">이 모터 지우기</button></div></div>
+</div></div>
 <div id="toast" class="toast hide"></div>
 
 <script src="native_web.js"></script>
 <script src="app.js"></script>
+<script src="motors.js"></script>
+<script src="virtual_dial.js"></script>
 </body>
 </html>

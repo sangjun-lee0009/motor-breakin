@@ -42,9 +42,10 @@ const st = { conn: 0, auth: false, devId: '', cfg: {}, stat: null, data: null, l
 const PH = ['대기', '운전', '휴식', '체크 준비', '체크 중', '목표 달성', '목표 미달', '일시정지', '정지'];
 const ERR = { 1: ['H-Bridge 응답 없음', '연결선을 확인하세요'], 2: ['12V 전원 이상', '어댑터를 확인하세요'], 3: ['전류가 너무 큽니다', '모터를 확인하세요'],
   5: ['파노 신호 없음', '연결·밀착을 확인하세요'], 6: ['켜진 패턴이 없습니다', '패턴을 켜 주세요'], 7: ['모터 전원 미설정', '설정 → 기기에서 선택'] };
-const hm = s => s >= 3600 ? `${Math.floor(s / 3600)}시간 ${Math.floor(s / 60) % 60}분` : `${Math.floor(s / 60)}분 ${s % 60}초`;
+const hm = x => { const s = Math.round(x); return s >= 3600 ? `${Math.floor(s / 3600)}시간 ${Math.floor(s / 60) % 60}분` : `${Math.floor(s / 60)}분 ${s % 60}초`; };
 const fmtTime = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-const store = { get(k, d) { try { return localStorage.getItem(k) ?? d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
+const WEB = !!document.querySelector('link[rel=manifest]'), DEMO = WEB && location.hash === '#demo', PRE = DEMO ? 'demo_' : '';   // 가상 기기 기록은 진짜 기록과 따로 저장
+const store = { get(k, d) { try { return localStorage.getItem(PRE + k) ?? d; } catch (e) { return d; } }, set(k, v) { try { !window.WIPED && localStorage.setItem(PRE + k, v); } catch (e) {} } };
 
 function log(s) { const b = $('logBox'); b.textContent = new Date().toLocaleTimeString() + '  ' + s + '\n' + b.textContent.slice(0, 4000); }
 let toastT = 0;
@@ -83,7 +84,7 @@ window.onLine = line => {
   if (line === 'err auth') { store.set('pin_' + st.devId, ''); $('pin').value = ''; Link.disconnect(); toast('연결 번호가 틀렸습니다'); log('인증 실패'); $('sheet').classList.remove('hide'); return; }
   if (line.startsWith('cfg ')) { line.slice(4).split(',').forEach(kv => { const [k, v] = kv.split('='); if (k) st.cfg[k] = +v; }); return; }
   if (line === 'ok get') { renderSet(); return; }
-  if (line.startsWith('data ')) { try { st.data = JSON.parse(line.slice(5)); } catch (e) {} renderData(); addRound(); return; }
+  if (line.startsWith('data ')) { try { st.data = JSON.parse(line.slice(5)); } catch (e) {} renderData(); addRound(); Motors.onData(); return; }
   if (line.startsWith('log ')) { st.log = line.slice(4).split(',').filter(x => x).map(Number); renderLog(); return; }
   if (line.startsWith('ver ')) { line.slice(4).split(',').forEach(kv => { const [k, v] = kv.split('='); st.ver[k] = v; }); renderVer(); return; }
   if (line.startsWith('ok ') && line.includes('=')) { const [k, v] = line.slice(3).split('='); st.cfg[k] = +v; return; }
@@ -106,6 +107,7 @@ window.onStat = json => {
   if (prev && prev.up === 1 && s.up === 2) { onFw(100, '파노체커 업데이트 완료'); send('ver'); }
   if (prev && prev.up === 1 && s.up === 3) onFw(0, '파노체커 전송 실패');
   addLive(s);
+  Motors.onStat(prev, s);
   render();
 };
 window.onFw = (pct, msg) => {
@@ -300,20 +302,22 @@ $('sheetClose').onclick = () => { Link.stopScan(); $('sheet').classList.add('hid
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
   document.querySelectorAll('nav button').forEach(x => x.classList.toggle('on', x === b));
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('on', t.id === 'tab-' + b.dataset.tab));
-  if (b.dataset.tab === 'data') send('data');
+  if (b.dataset.tab === 'data') { send('data'); Motors.draw(); }
   if (b.dataset.tab === 'graph') renderGraphs();
   if (b.dataset.tab === 'dev') send('ver');
 });
 $('bStart').onclick = () => {
+  if (!Motors.current()) { Motors.pick(() => $('bStart').onclick()); return; }
   const a = st.stat && st.stat.acc;
-  if (!(a >= 1)) { send('start'); return; }
+  if (!(a >= 1) || !Motors.isOwn()) { Motors.claim(); send('start'); return; }     // 다른 모터로 바꿨으면 다이얼 누적값을 0으로 하고 시작
+  $('askNm').textContent = Motors.current().nm;
   $('askAcc').textContent = `${Math.round(a)} V·s (${hm(st.stat.at || 0)} 운전)`;
   $('ask').classList.remove('hide');
 };
 $('askNo').onclick = () => { $('ask').classList.add('hide'); send('start'); };
-$('askYes').onclick = () => { $('ask').classList.add('hide'); send('start new'); };
+$('askYes').onclick = () => { $('ask').classList.add('hide'); Motors.edit(() => { Motors.claim(); send('start'); }); };
 $('askCancel').onclick = () => $('ask').classList.add('hide');
-$('bCheck').onclick = () => send('check');
+$('bCheck').onclick = () => { if (!Motors.current()) { Motors.pick(() => $('bCheck').onclick()); return; } Motors.claim(); send('check'); };
 $('bPause').onclick = () => send(st.stat && st.stat.ph === 7 ? 'resume' : 'pause');
 $('bStop').onclick = () => { if (confirm('길들이기를 정지할까요?')) send('stop'); };
 $('bData').onclick = () => send('data');
@@ -323,7 +327,7 @@ $('fwDialIn').onclick = () => fwGo('dial', 'asset');
 $('fwPanoFile').onclick = () => fwGo('pano', 'file');
 $('fwDialFile').onclick = () => fwGo('dial', 'file');
 $('fwSend').onclick = () => { if (!st.auth) toast('먼저 다이얼에 연결하세요'); else send('panoupd'); };
-window.goBack = () => { if (!$('ask').classList.contains('hide')) { $('ask').classList.add('hide'); return true; } if (!$('sheet').classList.contains('hide')) { $('sheet').classList.add('hide'); return true; } return false; };
+window.goBack = () => { if (Motors.back()) return true; if (!$('ask').classList.contains('hide')) { $('ask').classList.add('hide'); return true; } if (!$('sheet').classList.contains('hide')) { $('sheet').classList.add('hide'); return true; } return false; };
 
 try { const fi = JSON.parse(Link.fwInfo()); $('inPano').textContent = fi.pano ? 'v' + fi.pano : ''; $('inDial').textContent = fi.dial ? 'v' + fi.dial : ''; } catch (e) {}
 render(); renderLog(); renderData(); renderVer();
