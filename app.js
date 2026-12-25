@@ -86,7 +86,7 @@ window.onLine = line => {
   if (line === 'ok get') { renderSet(); return; }
   if (line.startsWith('con ')) { try { st.con = JSON.parse(line.slice(4)); } catch (e) { st.con = null; } return; }      // 전류 파형 컨디션 (H1.1 v101). data보다 먼저 온다
   if (line.startsWith('data ')) { try { st.data = JSON.parse(line.slice(5)); } catch (e) {} renderData(); Motors.onData(); if (graphOn()) renderGraphs(); return; }
-  if (line.startsWith('log ')) { st.log = line.slice(4).split(',').filter(x => x).map(Number); renderLog(); return; }
+  if (line.startsWith('log ')) { st.log = line.slice(4).split(',').filter(x => x).map(Number); renderLog(); Motors.onLog(st.log); return; }
   if (line.startsWith('ver ')) { line.slice(4).split(',').forEach(kv => { const [k, v] = kv.split('='); st.ver[k] = v; }); renderVer(); return; }
   if (line.startsWith('ok ') && line.includes('=')) { const [k, v] = line.slice(3).split('='); st.cfg[k] = +v; return; }
   if (line.startsWith('err start')) { const n = +line.slice(10); toast(n < 0 ? '이미 동작 중입니다' : '시작할 수 없음: ' + (ERR[n] || ['오류 ' + n])[0]); return; }
@@ -159,20 +159,23 @@ function render() {
   $('kLast').textContent = s.ln ? `${s.lp} (STEP ${s.ln})` : '-';
   const tg = st.cfg.target; $('kTarget').textContent = !tg ? '-' : !s.lp ? tg : s.lp >= tg ? `${tg} 달성` : `${tg} (${tg - s.lp} 남음)`;
   $('kAcc').textContent = s.acc !== undefined ? Math.round(s.acc) + ' V·s' : '-';
-  $('kAt').textContent = s.at !== undefined ? hm(s.at) : '-';
+  const mo = Motors.current(); $('kAt').textContent = mo ? hm(Math.max(mo.at, Motors.isOwn() ? s.at || 0 : 0)) : s.at !== undefined ? hm(s.at) : '-';   // 지금 모터의 합계
 }
 function renderLog() {
-  const L = st.log, tg = st.cfg.target || 0, svg = $('logChart');
-  $('logInfo').textContent = L.length ? `${st.stat ? st.stat.ln : L.length}회 체크` + (st.stat && st.stat.ln > L.length ? ` (최근 ${L.length}회 표시)` : '') : '아직 체크 전';
-  if (!L.length) { svg.innerHTML = '<text x="160" y="68" text-anchor="middle" fill="#9aa5ab" font-size="13">체크가 끝나면 여기에 표시됩니다</text>'; return; }
-  const all = L.concat(tg ? [tg] : []), lo = Math.min(...all) - 10, hi = Math.max(...all) + 10, n = Math.max(L.length, 6);
+  const M = typeof Motors === 'undefined' ? null : Motors, L = !M || M.own() ? st.log : [], tg = st.cfg.target || 0, svg = $('logChart');   // 다른 모터로 바꿨으면 다이얼의 회차 기록은 그 모터 것이 아니다
+  const old = M ? M.before(L).slice(-Math.max(0, 12 - L.length) || 1e9) : [];
+  $('logInfo').textContent = L.length ? `${st.stat ? st.stat.ln : L.length}회 체크` + (st.stat && st.stat.ln > L.length ? ` (최근 ${L.length}회 표시)` : '') : old.length ? '' : '아직 체크 전';
+  if (old.length) $('logInfo').textContent = (L.length ? `이번 ${st.stat ? st.stat.ln : L.length}회 · ` : '') + `회색 = 이전 ${old.length}회`;
+  if (!L.length && !old.length) { svg.innerHTML = '<text x="160" y="68" text-anchor="middle" fill="#9aa5ab" font-size="13">체크가 끝나면 여기에 표시됩니다</text>'; return; }
+  const B = old.concat(L), k = old.length;
+  const all = B.concat(tg ? [tg] : []), lo = Math.min(...all) - 10, hi = Math.max(...all) + 10, n = Math.max(B.length, 6);
   const y = v => 112 - (v - lo) / (hi - lo) * 96, w = 296 / n;
   let h = '';
-  L.forEach((v, i) => {
-    const x = 14 + i * w, c = v >= tg ? '#1f8a4c' : '#b81d2f';
+  B.forEach((v, i) => {
+    const x = 14 + i * w, c = i < k ? '#aab4b9' : v >= tg ? '#1f8a4c' : '#b81d2f';
     h += `<rect x="${x + w * .18}" y="${y(v)}" width="${w * .64}" height="${116 - y(v)}" rx="3" fill="${c}" opacity=".85"/>`;
     h += `<text x="${x + w / 2}" y="${y(v) - 4}" text-anchor="middle" font-size="10.5" fill="#1d2326">${v}</text>`;
-    h += `<text x="${x + w / 2}" y="128" text-anchor="middle" font-size="10" fill="#6b767c">${(st.stat ? st.stat.ln : L.length) - L.length + i + 1}</text>`;
+    h += `<text x="${x + w / 2}" y="128" text-anchor="middle" font-size="10" fill="#6b767c">${i < k ? '이전' : (st.stat ? st.stat.ln : L.length) - L.length + i - k + 1}</text>`;
   });
   if (tg) h += `<line x1="10" x2="314" y1="${y(tg)}" y2="${y(tg)}" stroke="#1f8a4c" stroke-dasharray="4 3"/><text x="314" y="${y(tg) - 4}" text-anchor="end" font-size="10" fill="#1f8a4c">목표 ${tg}</text>`;
   svg.innerHTML = h;
@@ -321,6 +324,7 @@ $('bStart').onclick = () => {
   if (!(a >= 1) || !Motors.isOwn()) { Motors.claim(); send('start'); return; }     // 다른 모터로 바꿨으면 다이얼 누적값을 0으로 하고 시작
   $('askNm').textContent = Motors.current().nm;
   $('askAcc').textContent = `${Math.round(a)} V·s (${hm(st.stat.at || 0)} 운전)`;
+  $('askPrev').textContent = Motors.lastTxt();
   $('ask').classList.remove('hide');
 };
 $('askNo').onclick = () => { $('ask').classList.add('hide'); send('start'); };

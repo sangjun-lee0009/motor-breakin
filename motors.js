@@ -28,7 +28,25 @@ const Motors = (() => {
     if (st.stat && st.stat.at > 0) { wait = { at: st.stat.at, t: Date.now() }; send('accreset'); }
     L.own = L.cur; L.at = 0; save();
   }
+  // 길들이기 한 번(시작~중단/완료)의 기록 m.ss: t 시작, e 끝(없으면 진행 중), s 운전 초, ro/st/cy 마지막 STEP·패턴·반복, cn 반복 설정, p STEP별 파노, n 체크 수, y 끝난 이유, er 오류
+  let ses = null;
+  const isAct = s => !!s && (s.ph >= 1 && s.ph <= 4 || s.ph === 7), openS = m => m && m.ss && m.ss.find(x => !x.e);
+  function track(prev, s, d) {
+    const m = get(L.own) || current(); if (!m) return;
+    let o = openS(m);
+    if (prev && !isAct(prev) && isAct(s)) ses = null;      // 새로 시작함 (체크만이면 기록을 만들지 않는다)
+    if (o && s.ro > 0 && s.ro < o.ro) { o.e = o.l || o.t; o.y = 'lost'; o = null; ses = null; draw(); }   // 연결이 끊긴 사이에 끝나고 다시 시작됨
+    if (isAct(s)) {
+      if (!o && (s.ph === 1 || s.ph === 2)) { o = { t: Date.now(), e: 0, s: 0, ro: 1, st: 1, cy: 1, p: [], n: 0 }; m.ss = (m.ss || []).concat(o).slice(-30); save(); draw(); }
+      if (o) { ses = o; o.l = Date.now(); o.s += d; o.ro = s.ro || o.ro; o.cy = s.cy || o.cy; o.cn = st.cfg.cycles || o.cn; if (s.ph === 1) o.st = s.st || o.st; }
+    } else if (o) {
+      o.s += d; o.e = prev ? Date.now() : o.l || Date.now(); o.y = { 5: 'pass', 6: 'fail', 8: 'err' }[s.ph] || 'stop'; if (s.ph === 8) o.er = s.er;
+      ses = s.ro > 0 ? o : null; save(); draw();
+    }
+  }
+  function onLog(l) { if (!ses || !l.length) return; const n = st.stat ? st.stat.ln : l.length; if (n < ses.n) return; ses.p = l.slice(); ses.n = n; save(); draw(); }
   function onStat(prev, s) {
+    let add_ = 0;
     if (s.at !== undefined) {
       if (!current() && (s.at > 0 || s.ln)) { L.cur = add().id; L.own = L.cur; L.at = 0; save(); draw(); }
       if (wait && (s.at < wait.at || Date.now() - wait.t > 5000)) wait = null;
@@ -42,9 +60,10 @@ const Motors = (() => {
         }
         if (s.ph === 1 && L.own && L.own !== L.cur && get(L.own)) { L.cur = L.own; toast(`다이얼에서 이어서 시작해 '${current().nm}'(으)로 기록합니다`); draw(); }
         const d = s.at - L.at;
-        if (d > 0) { if (!L.own) L.own = L.cur; const o = get(L.own); if (o) o.at += d; L.at = s.at; if (Date.now() - saveT > 10000) { saveT = Date.now(); save(); } }
+        if (d > 0) { add_ = d; if (!L.own) L.own = L.cur; const o = get(L.own); if (o) o.at += d; L.at = s.at; if (Date.now() - saveT > 10000) { saveT = Date.now(); save(); } }
       }
     }
+    track(prev, s, add_);
     if (s.ph === 4) { if (!prev || prev.ph !== 4) smp = []; if (s.pn) smp.push([s.pn, s.vc, s.a]); }
     if (s.ln && s.lp && (!prev || prev.ln !== s.ln)) {
       const z = smp.slice(Math.floor(smp.length / 3)), p = z.map(x => x[0]), c = z.map(x => x[1]).filter(x => x > 0), A = z.map(x => x[2]).filter(x => x > 0), am = A.reduce((a, b) => a + b, 0) / A.length;   // 앞 1/3은 회전이 안정되기 전이라 뺀다
@@ -105,6 +124,30 @@ const Motors = (() => {
   function rank(o, k) { const l = all().filter(x => x[k] != null).sort((a, b) => AX[k][3] * (b[k] - a[k])), i = l.findIndex(x => x.id === o.id); return i < 0 ? '측정 전' : l.length > 1 ? `${l.length}개 중 ${i + 1}등` : '비교할 모터 없음'; }
   function pos(o, k) { if (o[k] == null) return 0; const a = all().map(x => x[k]).filter(x => x != null), lo = Math.min(...a), hi = Math.max(...a); if (hi === lo) return 100; const p = (o[k] - lo) / (hi - lo); return 12 + 88 * (AX[k][3] < 0 ? 1 - p : p); }
   const steps = m => { const l = m.st[m.st.length - 1]; return l ? m.st.filter(s => s.v === l.v && s.dir === l.dir) : []; };   // 같은 조건에서 잰 것만 잇는다
+  // 이번 길들이기 전에 같은 조건으로 잰 파노 (STEP별 파노 그래프에 회색으로 같이 보여 준다)
+  function before(log) {
+    const m = current(); if (!m) return [];
+    const p = steps(m).map(s => s.p), cut = l => l.length && l.length <= p.length && l.every((v, i) => p[p.length - l.length + i] === v) ? l.length : 0;
+    return p.slice(0, p.length - (cut(log) || cut(log.slice(0, -1))));
+  }
+  const own = () => !L.own || L.own === L.cur;
+  const when = t => { const d = new Date(t); return `${d.getMonth() + 1}월 ${d.getDate()}일 ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };
+  const why = o => ({ pass: '목표 달성', fail: '목표 미달', err: '오류로 멈춤', lost: '연결 끊긴 사이 끝남' })[o.y] || '중단';
+  const at_ = o => `STEP ${o.ro} · 패턴 ${o.st}${o.cn ? ` · 반복 ${o.cy}/${o.cn}` : ''}`;
+  const gain = a => { if (!a.length) return '체크 전에 끝남'; const g = a[a.length - 1] - a[0]; return a.length > 1 ? `파노 ${a[0]} → ${a[a.length - 1]} (${g >= 0 ? '+' : ''}${g})` : `파노 ${a[0]}`; };
+  const past = m => (m.ss || []).filter(x => x.e).reverse();
+  function lastTxt() {                                     // 시작 확인 창에 보여 줄 한 줄
+    const m = current(), o = m && past(m)[0]; return o ? `지난번: ${when(o.e)} ${why(o)}, ${at_(o)}, ${gain(o.p)}` : '';
+  }
+  function prevBox(m) {
+    if (!m) return ''; const l = past(m), o = l[0], a = steps(m).map(s => s.p);
+    if (!o && m.at < 60 && !a.length) return '';
+    const row = (x, y) => `<div><span>${x}</span><b>${y}</b></div>`;
+    return `<div class="card"><div class="cardHead"><label>${o ? '지난 길들이기' : '이 모터의 지난 기록'}</label>${o ? `<span class="tag ${o.y === 'pass' ? 'g' : 'w'}">${why(o)}</span>` : ''}</div><div class="rows">` +
+      (o ? row('끝난 때', when(o.e)) + row('멈춘 곳', at_(o)) + row('운전 시간', hm(o.s)) + row('파노 변화', gain(o.p)) : '') +
+      row('이 모터 합계', `${hm(m.at)}${m.st.length ? ` · 체크 ${m.st.length}번` : ''}`) + (o || !a.length ? '' : row('파노 변화', gain(a))) + '</div>' +
+      (l.length > 1 ? `<details class="more"><summary>더 이전 기록 ${l.length - 1}개</summary><div class="rows">${l.slice(1).map(x => row(`${when(x.e)}<br>${why(x)} · STEP ${x.ro}`, `${hm(x.s)}<br>${gain(x.p)}`)).join('')}</div></details>` : '') + '</div>';
+  }
   function say(o) {
     const s = steps(o.m), n = s.length, g = n > 1 ? s[n - 1].p - s[n - 2].p : null;
     const tail = g == null ? '' : g < -3 ? `지난 체크보다 ${-g} 내려갔습니다. 집게 접점과 코뮤 상태를 확인해 보세요.` : g <= 3 ? `지난 체크보다 ${g > 0 ? g + ' 올라' : g < 0 ? -g + ' 내려가' : '그대로라'} 길들이기는 거의 끝난 것 같습니다.` : `지난 체크보다 ${g} 올라 더 길들일 여지가 있습니다.`;
@@ -180,7 +223,8 @@ const Motors = (() => {
   }
   function draw(top) {
     const c = current(), co = c ? est(c) : {};            // 모터를 고르기 전이나 체크 전에도 빈 칸으로 항상 보여 준다
-    $('nowStat').innerHTML = powBox(co) + condBox(co);
+    const pb = $('prevBox'), op = pb.querySelector('details[open]'); pb.innerHTML = prevBox(c); if (op && pb.querySelector('details')) pb.querySelector('details').open = true;
+    $('nowStat').innerHTML = powBox(co) + condBox(co); renderLog();
     const raw = ui.t === 'raw'; $('rawBox').classList.toggle('hide', !raw);
     if (document.activeElement && ['mGear', 'mDia'].includes(document.activeElement.id) && !top) return;
     $('motorBody').innerHTML = raw ? seg() : { lib, det, cmp, rank: rnk }[ui.t]();
@@ -226,7 +270,7 @@ const Motors = (() => {
   $('meTo').onchange = () => {
     const a = get(editId), b = get($('meTo').value); if (!a || !b) return;
     if (!confirm(`'${a.nm}'의 기록을 '${b.nm}'에 합칠까요? '${a.nm}'은(는) 없어집니다.`)) { $('meTo').value = ''; return; }
-    b.st = b.st.concat(a.st).sort((x, y) => x.t - y.t).slice(-200); b.at += a.at;
+    b.st = b.st.concat(a.st).sort((x, y) => x.t - y.t).slice(-200); b.at += a.at; b.ss = (b.ss || []).concat(a.ss || []).sort((x, y) => x.t - y.t).slice(-30);
     for (const d of [0, 1]) if (a.res[d] && (!b.res[d] || a.res[d].t > b.res[d].t)) b.res[d] = a.res[d];
     const t = d => b.res[d] ? b.res[d].t : 0; b.last = t(0) || t(1) ? (t(1) > t(0) ? 1 : 0) : null; if (a.r && (!b.r || a.made > b.made)) b.r = a.r;
     const c = L.cur === a.id, w = L.own === a.id; drop(a.id); if (c) L.cur = b.id; if (w) L.own = b.id; ui.id = b.id; save(); show('medit', false); draw(true);
@@ -248,6 +292,7 @@ const Motors = (() => {
       for (const d of [0, 1]) { const q = x.res && x.res[d]; if (q && num(q.p, 1, 2000) && num(q.hz, 1, 2000) && num(q.v, .3, 5) && num(q.a, .001, 20) && num(q.vn, .3, 5)) m.res[d] = { t: num(q.t, 0, 1e14) || 0, p: q.p, hz: q.hz, v: q.v, vn: q.vn, a: q.a, sp: num(q.sp, 0, 500), vc: num(q.vc, 0, 1e4), ai: num(q.ai, 0, 1000), cn: q.cn && num(q.cn.con, 0, 1e4) != null ? { con: +q.cn.con, un: num(q.cn.un, 0, 1e4) || 0, no: num(q.cn.no, 0, 1e4) || 0 } : null }; }
       m.last = m.res[x.last === 1 ? 1 : 0] ? (x.last === 1 ? 1 : 0) : m.res[0] ? 0 : m.res[1] ? 1 : null;
       for (const s of Array.isArray(x.st) ? x.st.slice(-200) : []) if (s && num(s.p, 1, 2000) && num(s.v, .3, 5)) m.st.push({ p: s.p, t: num(s.t, 0, 1e14) || 0, v: s.v, dir: s.dir ? 1 : 0, a: num(s.a, .001, 20), r: num(s.r, .01, 5), ai: num(s.ai, 0, 1000) });
+      m.ss = (Array.isArray(x.ss) ? x.ss.slice(-30) : []).filter(q => q && num(q.t, 1, 1e14) && num(q.e, 1, 1e14)).map(q => ({ t: q.t, e: q.e, s: num(q.s, 0, 1e8) || 0, ro: num(q.ro, 1, 1e6) || 1, st: num(q.st, 1, 4) || 1, cy: num(q.cy, 1, 999) || 1, cn: num(q.cn, 1, 999), n: num(q.n, 0, 1e6) || 0, p: (Array.isArray(q.p) ? q.p : []).filter(v => num(v, 1, 2000)).slice(-30), y: ['pass', 'fail', 'err', 'lost'].includes(q.y) ? q.y : 'stop' }));
       if (m.last != null && !m.st.length) m.st.push({ p: m.res[m.last].p, t: m.res[m.last].t, v: m.res[m.last].vn, dir: m.last });
       L.list.push(m); n++;
     }
@@ -269,7 +314,7 @@ const Motors = (() => {
   $('nowMotor').onclick = e => { if (e.target.closest('button')) pick(); };
   document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
   window.addEventListener('pagehide', save);
-  return { current, history, onStat, onData, draw, pick, edit(cb) { after = cb; edit(null); }, claim, save, take, busy, isOwn: () => L.own === L.cur, back() { for (const i of ['medit', 'mpick']) if (!$(i).classList.contains('hide')) { after = null; show(i, false); return true; } if ($('tab-data').classList.contains('on') && ui.t === 'det') { ui.t = 'lib'; draw(true); return true; } return false; }, get lib() { return L; } };
+  return { current, history, onStat, onData, onLog, before, lastTxt, own, draw, pick, edit(cb) { after = cb; edit(null); }, claim, save, take, busy, isOwn: () => L.own === L.cur, back() { for (const i of ['medit', 'mpick']) if (!$(i).classList.contains('hide')) { after = null; show(i, false); return true; } if ($('tab-data').classList.contains('on') && ui.t === 'det') { ui.t = 'lib'; draw(true); return true; } return false; }, get lib() { return L; } };
 })();
 Motors.draw();
 renderGraphs();

@@ -116,3 +116,4 @@ input[type=range]{height:34px;margin:0;touch-action:pan-y}
 .live3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}.live3.hide{display:none}.live3 b{font-size:22px;font-variant-numeric:tabular-nums}.more{margin-top:2px}.more summary{padding:12px 4px;font-weight:700;color:var(--dim);cursor:pointer}
 .key2{margin-bottom:10px}
 #regCode{width:100%;font:12px/1.5 monospace;word-break:break-all;border:1px solid #dfe4e6;border-radius:8px;padding:8px;resize:none;margin:6px 0}
+#prevBox .rows div{border-top:1px solid #eef1f2;gap:10px}#prevBox .rows div:first-child{border-top:0}#prevBox .rows b{text-align:right;font-variant-numeric:tabular-nums}#prevBox .more summary{padding:10px 0 4px;font-size:13px}

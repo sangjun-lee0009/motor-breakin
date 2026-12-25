@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>모터 길들이기</title>
-<link rel="stylesheet" href="style.css?v=e8dc2fce">
+<link rel="stylesheet" href="style.css?v=dd19d8b0">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#b81d2f">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon192.png">
 <link rel="apple-touch-icon" href="icon192.png">
-<script>window.APPV = "e8dc2fce";</script>
+<script>window.APPV = "dd19d8b0";</script>
 </head>
 <body>
 <header>
@@ -42,6 +42,7 @@
       <button id="bStop" class="warn">정지</button>
     </div>
     <div id="liveBox" class="card live3 hide"><div><label>지금 파노</label><b id="lPano">-</b></div><div><label>전류</label><b id="lAmp">-</b></div><div><label>VCON</label><b id="lVcon">-</b></div></div>
+    <div id="prevBox"></div>
     <div id="nowStat"></div>
     <div class="grid2 key2">
       <div class="card"><label>목표 파노</label><b id="kTarget">-</b></div>
@@ -151,8 +152,9 @@
 <div id="ask" class="sheet hide">
   <div class="sheetIn">
     <h3>같은 모터를 이어서 할까요?</h3>
-    <p class="note"><b id="askNm"></b>에 지금까지 <b id="askAcc"></b> 길들였습니다.<br>
-    <b>이어서</b> = 같은 모터를 나눠서 진행할 때<br>
+    <p class="note"><b id="askNm"></b>에 지금까지 <b id="askAcc"></b> 길들였습니다.</p>
+    <p id="askPrev" class="note"></p>
+    <p class="note">    <b>이어서</b> = 길들인 양은 이어지고 STEP은 1부터 다시 시작합니다<br>
     <b>새 모터</b> = 새로 등록하고 길들인 양·측정 저항을 0부터</p>
     <div class="btns">
       <button id="askNo" class="primary">이어서</button>
@@ -179,9 +181,10 @@
 </div></div>
 <div id="toast" class="toast hide"></div>
 
-<script src="native_web.js?v=e8dc2fce"></script>
-<script src="app.js?v=e8dc2fce"></script>
-<script src="motors.js?v=e8dc2fce"></script>
-<script src="virtual_dial.js?v=e8dc2fce"></script>
+<script src="native_web.js?v=dd19d8b0"></script>
+<script src="app.js?v=dd19d8b0"></script>
+<script src="motors.js?v=dd19d8b0"></script>
+<script src="virtual_dial.js?v=dd19d8b0"></script>
+<script src="visit.js?v=dd19d8b0"></script>
 </body>
 </html>
