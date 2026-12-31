@@ -186,7 +186,7 @@ const Motors = (() => {
       l.map(o => { const m = o.m, s = steps(m), g = s.length > 1 ? s[s.length - 1].p - s[0].p : null, on = ui.cmp.includes(m.id);
         return `<div class="card"><div class="mrow">${icon(m.ty)}<div><div class="nm">${esc(m.nm)}</div><div class="dim">${esc(m.ty)}${o.x ? ` · ${day(o.x.t)} 체크` : ''}</div></div><div class="pn">${o.hz || '-'}<small>${o.x ? cond(o) + ' 파노' : '체크 전'}</small></div></div>
         <div class="foot"><span>${m.id === L.cur ? '<span class="tag r">지금 모터</span> ' : ''}${g == null ? '' : `<span class="tag g">${g >= 0 ? '+' : ''}${g}</span> `}<span class="dim">${m.at >= 60 ? hm(m.at) : ''}</span></span><span class="fb"><button data-c="${m.id}" class="${on ? 'on' : ''}" aria-pressed="${on}">${on ? '비교 중' : '비교'}</button><button data-d="${m.id}">자세히</button></span></div></div>`; }).join('') +
-      '<button class="addM" data-new="1">+ 새 모터 등록</button>' + (WEB ? '<div class="btns"><button data-exp="1">기록 내보내기</button><button data-imp="1">기록 불러오기</button></div><div class="note">기록은 이 휴대폰에만 저장됩니다. 내보낸 파일을 다른 사람이 불러오면 그 모터들과 비교할 수 있습니다.</div>' : '');
+      '<button class="addM" data-new="1">+ 새 모터 등록</button>' + (ui.cmp.length ? `<button class="goC" data-t="cmp">${ui.cmp.length > 1 ? `${ui.cmp.length}개 비교 보기` : '1개 담음 · 하나 더 고르세요'}</button>` : '') + (WEB ? '<div class="btns"><button data-exp="1">기록 내보내기</button><button data-imp="1">기록 불러오기</button></div><div class="note">기록은 이 휴대폰에만 저장됩니다. 내보낸 파일을 다른 사람이 불러오면 그 모터들과 비교할 수 있습니다.</div>' : '');
   }
   const speed = o => o.hz * 60 / ui.gear * Math.PI * ui.dia * 60 / 1e6;
   // 상태 카드 + 네 가지 능력: 진행 화면과 모터 상세 화면이 같이 쓴다
@@ -206,15 +206,41 @@ const Motors = (() => {
       `<div class="card"><h3>예상 속도</h3><div class="inp2"><label>기어비 (:1)<input id="mGear" type="number" step="0.1" min="1" inputmode="decimal" value="${+ui.gear}"></label><label>타이어 지름 (mm)<input id="mDia" type="number" step="0.5" min="10" inputmode="decimal" value="${+ui.dia}"></label></div><div class="rows">${R('부하 없을 때 최고 속도', `<span id="mSpd">${f(speed(o), 1, 'km/h')}</span>`)}</div><div class="dim">실제 주행은 무게와 마찰 때문에 이보다 느립니다.</div></div>
       <details class="card" open><summary>모든 수치</summary><div class="rows">${R('분당 회전수', (o.x.hz * 60).toLocaleString('ko', { maximumFractionDigits: 0 }) + ' rpm') + R('체크 전압 / 전류', `${f(o.x.v, 2)}V / ${f(o.i, 2)}A`) + R('소비 전력', f(o.w, 2, 'W')) + R('1W당 파노', f(o.pw)) + R('1mNm 부하 때 파노 (추정)', f(o.ld)) + R('Kv', f(o.kv, 0, 'rpm/V')) + R('토크 상수', f(o.kt, 2, 'mNm/A')) + R('손실 토크', f(o.loss, 2, 'mNm')) + R('멈춤 전류 (추정)', f(o.sa, 1, 'A')) + R('최대 출력 (추정)', f(o.pm, 1, 'W')) + R('모터 저항', m.r ? m.r.toFixed(2) + ' Ω' : '측정 전') + R('진동 VCON (낮을수록 좋음)', f(o.vc, 1)) + R('코뮤 점수 (100 만점, 추정)', `<span class="st${o.cl || 0}">${o.cs ?? '-'}</span>`) + R('전류 파형 컨디션 (낮을수록 좋음)', f(o.con, 0)) + R('파형 불균형 / 잡음', `${f(o.un, 0, '%')} / ${f(o.no, 0, '%')}`) + R('전류 흔들림 (낮을수록 좋음)', f(o.ai, 1, '%')) + R('정회전 / 역회전 파노', `${o.fw ?? '-'} / ${o.rv ?? '-'}`) + R('총 운전 시간', hm(Math.round(m.at))) + R('최고 기록', Math.max(...s.map(x => x.p))) + R('체크 횟수', m.st.length + '번')}</div></details>`);
   }
+  // 비교 화면: 모터별 요약 → 항목별 순위 막대 → 그래프 → 전체 숫자 표
+  // [이름, 값, 단위, 소수, 좋은 쪽(1 높을수록, -1 낮을수록), 추정, 쉬운 설명, 이 차이까지는 같은 것으로 봄]
+  const CM = [['속도', 'hz', '파노', 0, 1, 0, '높을수록 빠릅니다. 직선이 많은 코스에 유리합니다.', 3], ['힘', 'sq', 'mNm', 1, 1, 1, '높을수록 오르막과 코너에서 덜 느려집니다.'], ['효율', 'ef', '%', 0, 1, 1, '높을수록 전기를 덜 낭비해 긴 코스에 유리합니다.'],
+    ['회전 흔들림', 'sp', '파노', 1, -1, 0, '낮을수록 회전이 고릅니다.'], ['코뮤 상태', 'cs', '점', 0, 1, 1, '높을수록 접점(코뮤) 상태가 좋습니다. 100점 만점입니다.']];
+  const CM2 = [['전류', 'i', 'A', 2, -1, 0, '부하 없이 돌 때 쓰는 전류입니다. 낮을수록 전기를 덜 씁니다.'], ['손실 토크', 'loss', 'mNm', 2, -1, 1, '모터가 스스로 도는 데 쓰는 힘입니다. 낮을수록 부드럽게 돕니다.'], ['저항', 'r', 'Ω', 2, -1, 0, '낮을수록 전기가 잘 흘러 힘이 좋습니다.'], ['부하 때 파노', 'ld', '파노', 0, 1, 1, '1mNm 힘이 걸렸을 때의 속도입니다. 높을수록 좋습니다.'], ['1W당 파노', 'pw', '', 0, 1, 0, '같은 전기로 얼마나 빨리 도는지입니다. 높을수록 좋습니다.'], ['진동 (VCON)', 'vc', '', 1, -1, 0, '낮을수록 진동이 적습니다.'], ['전류 흔들림', 'ai', '%', 1, -1, 0, '낮을수록 접점이 안정적입니다.'], ['파형 컨디션', 'con', '', 0, -1, 0, '낮을수록 전류 파형이 고릅니다.']];
   function cmp() {
     ui.cmp = ui.cmp.filter(get); const l = ui.cmp.map(i => est(get(i))).filter(o => o.x), none = ui.cmp.map(get).filter(m => m.last == null);
+    l.forEach((o, i) => { o.c = CC[i]; });
+    const pickBox = `<details class="card" data-keep="pk" ${ui.pk || l.length < 2 ? 'open' : ''}><summary>비교할 모터 고르기 <span class="dim">${ui.cmp.length} / 4</span></summary><div class="pkM">${L.list.map(m => { const on = ui.cmp.includes(m.id), o = l.find(x => x.id === m.id); return `<button data-c="${m.id}" class="${on ? 'on' : ''}" aria-pressed="${on}" ${m.last == null && !on ? 'disabled' : ''}><i style="background:${o ? o.c : '#cfd6d9'}"></i><span>${esc(m.nm)}</span><small>${m.last == null ? '체크 전' : m.res[m.last].p}</small></button>`; }).join('') || '<div class="dim">보관함에 모터가 없습니다</div>'}</div></details>`;
     const nn = none.length ? `<div class="warnM">체크 전이라 빠진 모터: ${none.map(m => esc(m.nm)).join(', ')}</div>` : '';
-    if (l.length < 2) return seg() + nn + '<div class="card" style="text-align:center;padding:34px 16px"><h3>체크한 모터를 2개 이상 담아 주세요</h3><div class="dim">보관함에서 비교 버튼을 누르면 여기에 나옵니다. 최대 4개까지 됩니다.</div></div>';
-    const T = [['파노', 'hz', 0, 1], ['멈춤 토크*', 'sq', 1, 1], ['효율* %', 'ef', 0, 1], ['흔들림 ±', 'sp', 1, -1], ['전류 A', 'i', 2, -1], ['1W당 파노', 'pw', 0, 1], ['부하 때 파노*', 'ld', 0, 1], ['저항 Ω', 'r', 2, -1], ['손실 토크', 'loss', 2, -1], ['VCON', 'vc', 1, -1], ['전류 흔들림 %', 'ai', 1, -1], ['코뮤 점수*', 'cs', 0, 1], ['파형 컨디션', 'con', 0, -1], ['정회전', 'fw', 0, 0], ['역회전', 'rv', 0, 0], ['시간 h', 'h', 1, 0]];
-    const cs = l.map(cond), n = c => cs.filter(x => x === c).length, base = cs.slice().sort((a, b) => n(b) - n(a))[0], dif = new Set(cs).size > 1, cv = l.map((o, i) => [o, CC[i]]).filter(a => a[0].kt);
-    return seg() + nn + (dif ? `<div class="warnM"><b>체크 조건이 다릅니다.</b> ${l.map(o => esc(o.nm) + ' ' + cond(o)).join(', ')}. ${base}가 아닌 모터는 초록 표시에서 뺐습니다. 같은 조건으로 다시 체크해야 정확합니다.</div>` : '') +
-      `<div class="card" style="padding:12px 10px"><table class="cmpT"><thead><tr><th></th>${l.map((o, i) => `<th scope="col"><i class="dotM" style="background:${CC[i]}"></i>${esc(o.nm)}</th>`).join('')}</tr></thead><tbody>${T.map(r => { const v = l.filter((o, i) => cs[i] === base && o[r[1]] != null).map(o => +o[r[1]].toFixed(r[2])), b = r[3] && v.length > 1 ? (r[3] > 0 ? Math.max(...v) : Math.min(...v)) : null; return `<tr><th scope="row">${r[0]}</th>${l.map((o, i) => `<td class="${b != null && cs[i] === base && o[r[1]] != null && +o[r[1]].toFixed(r[2]) === b ? 'best' : ''}">${f(o[r[1]], r[2])}</td>`).join('')}</tr>`; }).join('')}</tbody></table><div class="dim" style="margin-top:8px">초록 = 제일 좋은 값 · * 계산한 추정값</div></div>` +
-      (cv.length ? `<div class="card"><h3>전압별 파노 <span class="tag">추정</span></h3>${line(cv.map(a => ({ c: a[1], p: curve(a[0]) })), vl, '전압별 파노 비교', 200)}<div class="lgM">${cv.map(a => `<span><i style="background:${a[1]}"></i>${esc(a[0].nm)}</span>`).join('')}</div></div>` : '');
+    if (l.length < 2) return seg() + nn + '<div class="sayM">모터를 2개 이상 고르면 바로 비교해 드립니다. 최대 4개까지 됩니다.</div>' + pickBox;
+    const cs = l.map(cond), n = c => cs.filter(x => x === c).length, base = cs.slice().sort((a, b) => n(b) - n(a))[0], dif = new Set(cs).size > 1, ok = o => cond(o) === base, cv = l.filter(o => o.kt);
+    // 한 항목의 순위: 화면에 보이는 자릿수로 견주고, 조건이 다르거나 측정 전인 모터는 순위에서 뺀다
+    const judge = q => {
+      const [, k, , d, dir, , , tol = 0] = q, val = o => +o[k].toFixed(d), a = l.filter(o => o[k] != null && ok(o)).sort((x, y) => dir * (val(y) - val(x))), top = a.length > 1 ? val(a[0]) : null;
+      return { a, val, top, win: top == null || a.every(o => Math.abs(val(o) - top) <= tol) ? [] : a.filter(o => Math.abs(val(o) - top) <= tol), rest: l.filter(o => !a.includes(o)) };
+    };
+    const row = q => {
+      const [nm, k, u, d, dir, g, tx, tol = 0] = q, j = judge(q); if (!j.a.length && !j.rest.some(o => o[k] != null)) return '';
+      const mx = Math.max(...l.map(o => o[k] ?? 0), 1e-9), same = j.top != null && !j.win.length;
+      const one = (o, r) => { const v = o[k], gap = r && j.top != null ? Math.abs(j.val(o) - j.top) : 0, best = j.win.includes(o);
+        return `<div class="cbR${best ? ' best' : ''}"><span class="n"><i style="background:${o.c}"></i>${esc(o.nm)}</span><span class="v">${k === 'sp' && v != null ? '±' : ''}${f(v, d)}</span><span class="b"><i style="width:${v == null ? 0 : Math.max(2, v / mx * 100).toFixed(1)}%;background:${o.c}"></i></span><span class="g">${v == null ? '측정 전' : !r ? cond(o) : same ? '비슷함' : best ? '1등' : j.top == null ? '' : `${dir > 0 ? '-' : '+'}${f(gap, d)}`}</span></div>`; };
+      return `<div class="card cbM"><h3>${nm}${u ? ` <span class="dim">${u}</span>` : ''}${g ? ' <span class="tag">추정</span>' : ''}</h3><div class="dim">${tx}${dir < 0 ? ' 막대가 짧을수록 좋습니다.' : ''}</div>${j.a.map(o => one(o, 1)).join('')}${j.rest.map(o => one(o, 0)).join('')}</div>`;
+    };
+    const js = CM.map(q => [q[0] === '회전 흔들림' ? '안정성' : q[0] === '코뮤 상태' ? '코뮤' : q[0], judge(q)]), won = o => js.filter(a => a[1].win.includes(o)).map(a => a[0]), sm = js.filter(a => a[1].top != null && !a[1].win.length).map(a => a[0]);
+    const mine = o => `<button class="card cmM" data-d="${o.id}" style="border-top-color:${o.c}"><span class="h">${icon(o.m.ty)}<span class="p">${o.hz}<small>파노</small></span></span><b>${esc(o.nm)}</b><span class="dim">${esc(o.m.ty)}</span><span class="w">${won(o).map(x => `<span class="tag g">${x} 1등</span>`).join('') || `<span class="dim">${ok(o) ? '1등 항목 없음' : '조건이 달라 순위 제외'}</span>`}</span></button>`;
+    const his = l.map(o => ({ o, p: steps(o.m).slice(-30).map(x => x.p) })).filter(x => x.p.length > 1), hn = Math.max(0, ...his.map(x => x.p.length)), leg = a => `<div class="lgM">${a.map(o => `<span><i style="background:${o.c}"></i>${esc(o.nm)}</span>`).join('')}</div>`;
+    const more = CM2.map(row).join('');
+    return seg() + nn + pickBox + (dif ? `<div class="warnM"><b>체크 조건이 다릅니다.</b> ${l.map(o => esc(o.nm) + ' ' + cond(o)).join(', ')}. ${base}가 아닌 모터는 순위에서 뺐습니다. 같은 조건으로 다시 체크해야 정확합니다.</div>` : '') +
+      `<div class="cm2">${l.map(mine).join('')}</div>` + (sm.length ? `<div class="dim" style="margin:-2px 2px 10px">차이가 거의 없는 항목: ${sm.join(', ')}</div>` : '') + CM.map(row).join('') +
+      (l.some(o => !o.kt) ? '<div class="dim" style="margin:0 2px 10px">힘과 효율은 길들이기 STEP을 하나 끝내면 나옵니다.</div>' : '') +
+      (his.length ? `<div class="card"><h3>길들이기 효과</h3><div class="dim">체크할 때마다 잰 파노${hn >= 30 ? ' (최근 30번)' : ''}</div>${line(his.map(x => ({ c: x.o.c, p: x.p })), Array.from({ length: hn }, (_, i) => i + 1), '체크별 파노 비교', 200)}<div class="lgM">${his.map(x => { const g = x.p[x.p.length - 1] - x.p[0]; return `<span><i style="background:${x.o.c}"></i>${esc(x.o.nm)} <b style="display:inline;font-size:12.5px">${g >= 0 ? '+' : ''}${g}</b></span>`; }).join('')}</div></div>` : '') +
+      (cv.length ? `<div class="card"><h3>전압별 파노 <span class="tag">추정</span></h3>${line(cv.map(o => ({ c: o.c, p: curve(o) })), vl, '전압별 파노 비교', 200)}${leg(cv)}</div>` : '') +
+      (more ? `<details class="moreC" data-keep="mo" ${ui.mo ? 'open' : ''}><summary>전류·손실 토크·저항 등 더 비교하기</summary>${more}</details>` : '') +
+      `<details class="card" data-keep="tb" ${ui.tb ? 'open' : ''}><summary>숫자만 표로 보기</summary><table class="cmpT"><thead><tr><th></th>${l.map(o => `<th scope="col"><i class="dotM" style="background:${o.c}"></i>${esc(o.nm)}</th>`).join('')}</tr></thead><tbody>${[...CM, ...CM2, ['정회전', 'fw', '파노', 0], ['역회전', 'rv', '파노', 0], ['운전 시간', 'h', '시간', 1]].map(q => { const w = q[4] ? judge(q).win : []; return `<tr><th scope="row">${q[0]}${q[2] ? `<br><small>${q[2]}</small>` : ''}</th>${l.map(o => `<td class="${w.includes(o) ? 'best' : ''}">${f(o[q[1]], q[3])}</td>`).join('')}</tr>`; }).join('')}</tbody></table></details>`;
   }
   const RK = { hz: ['직선 많은 코스', '속도 순위'], sq: ['오르막·코너 코스', '힘 순위'], ef: ['긴 코스', '효율 순위'], sp: ['꾸준함', '안정성 순위'], cs: ['코뮤 상태', '코뮤 점수 순위'] };
   function rnk() {
@@ -310,6 +336,7 @@ const Motors = (() => {
     else if (d.exp) exp(); else if (d.imp) imp();
     else if (d.c) { if (ui.cmp.includes(d.c)) ui.cmp = ui.cmp.filter(x => x !== d.c); else if (ui.cmp.length >= 4) { toast('비교는 4개까지 됩니다'); return; } else ui.cmp.push(d.c); save(); draw(); }
   };
+  $('motorBody').addEventListener('toggle', e => { const k = e.target.dataset && e.target.dataset.keep; if (k && e.target.isConnected) ui[k] = e.target.open; }, true);
   $('motorBody').oninput = e => { const k = { mGear: 'gear', mDia: 'dia' }[e.target.id]; if (k) { const v = +e.target.value; if (v > 0) { ui[k] = v; save(); } $('mSpd').textContent = v > 0 ? f(speed(est(get(ui.id))), 1, 'km/h') : '-'; } };
   $('nowMotor').onclick = e => { if (e.target.closest('button')) pick(); };
   document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
