@@ -15,7 +15,7 @@
   const D = Object.assign({ acc: 0, at: 0, rm: 0, wear: {}, cfg: {}, log: [], ln: 0, last: null, speed: 20 }, sv);
   D.cfg = Object.assign({ target: 620, checkv: 28, checkdir: 0, checks: 10, cycles: 2, rounds: 3, rail: 2, calv: 100, cala: 100, maxa: 25, bright: 80, beep: 1, knob: 0,
     's1.on': 1, 's1.dir': 0, 's1.v': 15, 's1.run': 120, 's1.rest': 60, 's2.on': 1, 's2.dir': 1, 's2.v': 15, 's2.run': 120, 's2.rest': 60,
-    's3.on': 1, 's3.dir': 0, 's3.v': 24, 's3.run': 60, 's3.rest': 60, 's4.on': 0, 's4.dir': 0, 's4.v': 28, 's4.run': 60, 's4.rest': 60 }, D.cfg);
+    's3.on': 1, 's3.dir': 0, 's3.v': 24, 's3.run': 60, 's3.rest': 60, 's4.on': 0, 's4.dir': 0, 's4.v': 28, 's4.run': 60, 's4.rest': 60, 's1.pl': 0, 's2.pl': 0, 's3.pl': 0, 's4.pl': 0 }, D.cfg);
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(D)); } catch (e) {} };
   const hash = s => { let h = 2166136261; for (const c of s) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return () => { h = Math.imul(h ^ (h >>> 15), 2246822507) + 1 | 0; return ((h ^ (h >>> 13)) >>> 0) / 4294967296; }; };
   const TY = [[/마하/, 615, .24, 1.05], [/하이퍼|스피드|울트라|플라즈마|스프린트|파워/, 560, .28, .85], [/레브|랩튠/, 505, .44, .56], [/토크/, 432, .4, .58], [/아토믹|라이트/, 470, .42, .6]];
@@ -48,6 +48,11 @@
   let on = false, want = false;
   const C = k => D.cfg[k], pats = () => [1, 2, 3, 4].filter(i => C(`s${i}.on`));
   const set = (ph, lt, x) => Object.assign(S, { ph, lt, v: 0 }, x);
+  // 펄스 (다이얼 1.0.20과 같은 계산): t = 운전을 시작한 뒤 ms
+  const q = (v, x) => Math.min(v, Math.max(.5, Math.round(x * 10) / 10));
+  const HI = [0, 3, 5, 2, 10], LO = [0, 3, 2, 2, 5];
+  const pulse = (m, v, t) => m >= 1 && m <= 4 ? (t % ((HI[m] + LO[m]) * 1000) < HI[m] * 1000 ? v : q(v, v * .6)) : m === 5 ? q(v, v * (.5 + .5 * (t % 6000) / 6000)) : m === 6 ? q(v, v * (.5 + .5 * Math.min(t % 12000, 12000 - t % 12000) / 6000)) : v;
+  const outV = () => S.ph === 1 && S.st ? pulse(C(`s${S.st}.pl`) || 0, S.v, (C(`s${S.st}.run`) - S.lt) * 1000) : S.v;
   const pat = i => set(1, C(`s${i}.run`), { st: i, dir: C(`s${i}.dir`), v: C(`s${i}.v`) / 10 });
   const check = () => set(3, 4, { dir: C('checkdir'), v: C('checkv') / 10, smp: [] });
   const fail = e => { set(8, 0, { er: e }); save(); };
@@ -83,18 +88,18 @@
   function step(dt) {
     while (dt > 0 && S.ph >= 1 && S.ph <= 4) {
       const d = Math.min(dt, S.lt);
-      if (S.v > 0 && S.ph === 1) { D.acc += S.v * d; D.at += d; const m = motor(); D.wear[m.id] = (D.wear[m.id] || 0) + S.v * d; }
+      const V = outV(); if (S.v > 0 && S.ph === 1) { D.acc += V * d; D.at += d; const m = motor(); D.wear[m.id] = (D.wear[m.id] || 0) + V * d; }
       S.lt -= d; dt -= d;
       if (S.lt <= 0) { next(); if (S.ph === 3 || S.ph === 4) return; }
     }
   }
   function stat() {
-    const o = S.v > 0 && S.ph !== 7, p = o ? phys(S.v, S.dir) : null, seen = Date.now() > S.noPano, r = D.rm || .27, vc = C('checkv') / 10;
+    const V = outV(), o = V > 0 && S.ph !== 7, p = o ? phys(V, S.dir) : null, seen = Date.now() > S.noPano, r = D.rm || .27, vc = C('checkv') / 10;
     if (S.ph === 4 && p) S.smp.push(p);
     if (!seen && o) { fail(5); return stat(); }
     const hz = p && seen ? p.hz : 0;
-    return { ph: S.ph, er: S.er, st: S.st, cy: S.cy, ro: S.ro, lt: Math.ceil(S.lt), dir: S.dir, v: p ? +(S.v + (Math.random() - .5) * .01).toFixed(2) : 0, a: p ? +p.i.toFixed(2) : 0, vin: 12.1, pl: seen ? 1 : 0, hz: +hz.toFixed(1), pn: Math.round(hz),
-      vc: p ? +p.vc.toFixed(1) : 0, ln: D.ln, lp: D.log[D.log.length - 1] || 0, up: 0, upp: 0, acc: Math.round(D.acc), at: Math.floor(D.at), eq: p && hz ? Math.round(hz * (vc - r * p.i) / (S.v - r * p.i)) : 0 };
+    return { ph: S.ph, er: S.er, st: S.st, cy: S.cy, ro: S.ro, lt: Math.ceil(S.lt), dir: S.dir, v: p ? +(V + (Math.random() - .5) * .01).toFixed(2) : 0, a: p ? +p.i.toFixed(2) : 0, vin: 12.1, pl: seen ? 1 : 0, hz: +hz.toFixed(1), pn: Math.round(hz),
+      vc: p ? +p.vc.toFixed(1) : 0, ln: D.ln, lp: D.log[D.log.length - 1] || 0, up: 0, upp: 0, acc: Math.round(D.acc), at: Math.floor(D.at), eq: p && hz ? Math.round(hz * (vc - r * p.i) / (V - r * p.i)) : 0 };
   }
   let t0 = Date.now(), n = 0;
   setInterval(() => {

@@ -140,7 +140,7 @@ function render() {
   $('rPhase').textContent = s.ph === 1 ? (s.dir ? '역회전' : '정회전') : PH[s.ph];
   $('rPhase').style.color = col;
   $('rBig').textContent = s.ph === 4 ? (s.pn || '---') : done ? (s.lp || '-') : active ? fmtTime(s.lt) : '--:--';
-  $('rSub').textContent = s.ph === 1 || s.ph === 2 ? `패턴 ${s.st} · ${s.cy}/${cycles}` : st.cfg.target ? `목표 ${st.cfg.target}` : '';
+  $('rSub').textContent = s.ph === 1 || s.ph === 2 ? `패턴 ${s.st}${st.cfg[`s${s.st}.pl`] > 0 && PULSE[st.cfg[`s${s.st}.pl`]] ? ' ' + PULSE[st.cfg[`s${s.st}.pl`]][0] : ''} · ${s.cy}/${cycles}` : st.cfg.target ? `목표 ${st.cfg.target}` : '';
   const f = active && st.segTotal ? 1 - s.lt / st.segTotal : done || s.ph === 8 ? 1 : 0;
   const bar = $('ringBar'); bar.style.stroke = col; bar.style.strokeDashoffset = 552.9 * (1 - Math.max(0, Math.min(1, f)));
   $('bPause').textContent = paused ? '계속' : '일시정지';
@@ -193,6 +193,13 @@ function setVal(k, v, keep) {
   setT[k] = setTimeout(() => send(`set ${k} ${v}`), 250);
   if (!keep) renderSet();                                 // 끄는 중에 다시 그리면 손잡이를 놓치므로 그때는 숫자만 바꾼다
 }
+// 펄스: 다이얼 1.0.20부터 (그 전 펌웨어는 값이 오지 않아 칸을 숨긴다)
+// 전압을 끄지 않고 오르내린다. 높낮이 a·b = 설정 전압 a초, 60% 전압 b초
+const PULSE = [['연속', '지금처럼 같은 전압으로 계속 돌립니다'], ['높낮이 3·3', '설정 전압 3초, 60% 전압 3초를 번갈아 돌립니다'], ['높낮이 5·2', '설정 전압 5초, 60% 전압 2초를 번갈아 돌립니다'], ['높낮이 2·2', '설정 전압 2초, 60% 전압 2초로 빠르게 번갈아 돌립니다'], ['높낮이 10·5', '설정 전압 10초, 60% 전압 5초를 번갈아 돌립니다'], ['서서히 올리기', '절반 전압에서 설정 전압까지 6초 동안 올리기를 반복합니다'], ['오르내리기', '절반 전압과 설정 전압 사이를 6초씩 천천히 오르내립니다']];
+function rowPulse(k) {
+  const v = st.cfg[k] || 0;
+  return `<div class="row"><span>펄스</span><span class="val">${PULSE[v] ? PULSE[v][0] : v}</span></div><div class="chips plS">${PULSE.map((p, i) => `<button class="${v === i ? 'on' : ''}" data-k="${k}" data-v="${i}">${p[0]}</button>`).join('')}</div><div class="note">${PULSE[v] ? PULSE[v][1] : ''}</div>`;
+}
 function rowSeg(label, k, opts) {
   return `<div class="row"><span>${label}</span><div class="seg">${opts.map(([v, t]) => `<button class="${st.cfg[k] === v ? 'on' : ''}" data-k="${k}" data-v="${v}">${t}</button>`).join('')}</div></div>`;
 }
@@ -220,6 +227,7 @@ function renderSet() {
       h += `<div class="row"><span>전압</span><span class="val">${(p('v') / 10).toFixed(1)} V</span></div><input type="range" min="5" max="30" step="1" value="${p('v')}" data-rk="s${i}.v">`;
       h += rowStep('운전 시간', `s${i}.run`, fmtTime(p('run')), 10, 3600, 't');
       h += rowStep('휴식 시간', `s${i}.rest`, p('rest') ? fmtTime(p('rest')) : '없음', 0, 1800, 't');
+      if (p('pl') !== undefined) h += rowPulse(`s${i}.pl`);
     }
     h += '</div>';
   }
